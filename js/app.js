@@ -4648,15 +4648,52 @@ function i18nSegments(s, map) {
   }
   return out;
 }
+/* Ustoz yaratgan guruh nomi qaysi tilda yozilgan bo'lsa — o'sha tilda qoladi.
+   Til almashganda nom hech qanday lug'atga tushmaydi; nom boshqa statik matn
+   bilan bir qatorda kelsa ham, faqat nom o'z holicha saqlanadi. */
+let i18nNameCache = { key: null, names: [] };
+function i18nProtectedNames() {
+  let list = [];
+  try { list = getGroups() || []; } catch (e) { list = []; }
+  const names = list.map(function (g) { return i18nNorm((g && g.name) || ''); })
+    .filter(function (s) { return s.length >= 3 && /[A-Za-z]/.test(s); })
+    .sort(function (a, b) { return b.length - a.length; });
+  const key = names.join('\u0000');
+  if (i18nNameCache.key !== key) i18nNameCache = { key: key, names: names };
+  return i18nNameCache.names;
+}
 function i18nText(src, lang) {
-  const core = i18nNorm(src);
-  if (!core || !/[A-Za-z]/.test(core)) return null;
+  const raw = i18nNorm(src);
+  if (!raw || !/[A-Za-z]/.test(raw)) return null;
+  const names = i18nProtectedNames();
+  if (names.indexOf(raw) >= 0) return null;
+  /* Nomni tarjima qilinmaydigan belgi bilan vaqtincha almashtiramiz */
+  let core = raw;
+  const saved = [];
+  for (let i = 0; i < names.length; i++) {
+    if (core.indexOf(names[i]) < 0) continue;
+    const token = '\u0001' + saved.length + '\u0002';
+    saved.push(names[i]);
+    core = core.split(names[i]).join(token);
+  }
   const map = lang === 'en' ? I18N_EN : I18N_UZ;
-  if (Object.prototype.hasOwnProperty.call(map, core)) return map[core];
-  const pat = i18nPattern(core, lang);
-  if (pat != null) return pat;
-  const seg = i18nSegments(core, map);
-  return seg !== core ? seg : null;
+  let out = null;
+  if (Object.prototype.hasOwnProperty.call(map, core)) out = map[core];
+  else {
+    const pat = i18nPattern(core, lang);
+    if (pat != null) out = pat;
+    else {
+      const seg = i18nSegments(core, map);
+      if (seg !== core) out = seg;
+    }
+  }
+  if (out == null) return null;
+  if (saved.length) {
+    out = out.replace(/\u0001(\d+)\u0002/g, function (_, i) {
+      return saved[Number(i)] == null ? '' : saved[Number(i)];
+    });
+  }
+  return out;
 }
 function i18nApply(root, lang) {
   if (!root || typeof document === 'undefined') return;

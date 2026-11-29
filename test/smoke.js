@@ -3680,6 +3680,20 @@ await (async () => {
     'i18n: hafta tugmalari EN (Previous week)');
   check(!!q('.week-nav-bar .week-label'), 'jurnal: hafta sarlavhasi kapsula ichida');
 
+  /* Ustoz guruh nomini qaysi tilda yozgan bo‘lsa — o‘sha tilda qoladi */
+  click('[data-act="nav"][data-screen="students"]');
+  click(qa('.group-card').filter(c => c.textContent.includes('IELTS Band 7.0'))[0].querySelector('[data-act="edit-group"]'));
+  setVal('#f-gname', 'Dushanba Guruh');
+  click('[data-act="save-edit-group"]');
+  check(text().includes('Dushanba Guruh') && !text().includes('Dushanba Group'),
+    'i18n EN: ustoz yozgan guruh nomi tarjima qilinmaydi (Dushanba Guruh)');
+  /* nom o‘z holiga qaytariladi — keyingi tekshiruvlar “IELTS Band 7.0” nomiga tayanadi */
+  click(qa('.group-card').filter(c => c.textContent.includes('Dushanba Guruh'))[0].querySelector('[data-act="edit-group"]'));
+  setVal('#f-gname', 'IELTS Band 7.0');
+  click('[data-act="save-edit-group"]');
+  check(text().includes('IELTS Band 7.0'), 'i18n: guruh nomi o‘z holiga qaytarildi');
+  click('[data-act="nav"][data-screen="grades"]');
+
   /* UZ ga qaytarish */
   click('[data-act="toggle-lang"]');
   check(navLabels().join(',') === "Bosh,O'quvchi,Uyga vazifalar,Topshiriqlar,Mock testlar,To'lov,Baholar,Davomat,Speaking,Profil",
