@@ -1433,6 +1433,36 @@ click('[data-act="mock-start"][data-id="md_voc"]');
 });
 clickAct('mock-submit');
 check(/5\/5/.test(text()), 'mock vocabulary: avtomatik baholandi (5/5)');
+const vocSaved = JSON.parse(win.localStorage.getItem('et_mock_results'))
+  .filter(a => a.category === 'vocabulary').pop();
+check(!!vocSaved && Number.isFinite(vocSaved.durationSec) && vocSaved.durationSec >= 1,
+  'mock vocabulary: sarflangan vaqt sekundlarda natijaga saqlandi');
+check(text().includes('Sarflangan vaqt') && /\d+ son/.test(text()),
+  'mock vocabulary: natijada sarflangan vaqt sekundlarigacha ko‘rinadi');
+
+/* Grammar/Vocabulary yozma javoblar: qavs, qo‘shtirnoq va qisqartmalar */
+const vgCheck = win.__mock.checkAnswer;
+check(vgCheck({ type: 'written', answer: 'say "hello" to her' }, 'say hello to her') &&
+      vgCheck({ type: 'written', answer: 'say "hello" to her' }, 'say to her'),
+  'mock vg: qo‘shtirnoqdagi so‘z yozilsa ham, yozilmasa ham to‘g‘ri');
+check(!vgCheck({ type: 'written', answer: 'say "hello" to her' }, 'say goodbye to her'),
+  'mock vg: qo‘shtirnoqdagi so‘z o‘rniga boshqa so‘z yozilsa — xato');
+check(vgCheck({ type: 'written', answer: '“very” good' }, 'very good') &&
+      vgCheck({ type: 'written', answer: '“very” good' }, 'good'),
+  'mock vg: egri qo‘shtirnoq ham ixtiyoriy so‘z sifatida ishlaydi');
+check(vgCheck({ type: 'written', answer: 'colour (color)' }, 'colour') &&
+      vgCheck({ type: 'written', answer: 'colour (color)' }, 'color'),
+  'mock vg: qavs ichidagi va tashqaridagi shakl alohida to‘g‘ri');
+check(vgCheck({ type: 'written', answer: '"ten" (10)' }, 'ten') &&
+      vgCheck({ type: 'written', answer: '"ten" (10)' }, '10'),
+  'mock vg: qo‘shtirnoq va qavs birga ishlatilganda ham variantlar saqlanadi');
+check(vgCheck({ type: 'written', answer: "didn't (did not)" }, 'did not') &&
+      vgCheck({ type: 'written', answer: "didn't (did not)" }, "didn't"),
+  'mock vg: qisqartma va to‘liq shakl ikkalasi ham to‘g‘ri');
+check(win.__mock.fmtDuration(3725) === '1 soat 2 daq 5 son' &&
+      win.__mock.fmtDuration(65) === '1 daq 5 son' &&
+      win.__mock.fmtDuration(9) === '9 son',
+  'mock vg: vaqt formati soat/daqiqa/sekundlarigacha ko‘rsatiladi');
 
 /* Speaking — rasm, savol bo‘yicha video va avtomatik o‘tish */
 clickAct('mock-home');

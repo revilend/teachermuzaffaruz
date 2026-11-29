@@ -3292,6 +3292,8 @@ html[data-theme="dark"] .mock-tab.is-active { color: #fff; }
 .mock-passage-title .mock-cefr { margin-left: 6px; }
 .mock-file-link { margin-top: 7px; }
 .mock-person-test { margin-top: 3px; font-size: 11.5px; color: var(--accent); font-weight: 700; }
+.mock-duration { display: flex; align-items: center; gap: 5px; margin-top: 5px; font-size: 11.5px; }
+.mock-duration b { font-weight: 700; }
 html[data-theme="dark"] .mock-def-group { background: rgba(129, 140, 248, 0.18); color: #c7d2fe; }
 html[data-theme="dark"] .mock-danger { color: #fda4af; }
 html[data-theme="dark"] .mock-confirm { background: rgba(244, 63, 94, 0.14); }

@@ -4532,6 +4532,10 @@ Object.assign(I18N_EN, {
   'Writing natijalari': 'Writing results',
   'Speaking natijalari': 'Speaking results',
   'Grammar natijalari': 'Grammar results',
+  'Sarflangan vaqt': 'Time spent',
+  soat: 'h',
+  daq: 'min',
+  son: 'sec',
   'Vocabulary natijalari': 'Vocabulary results',
   'Podcasts natijalari': 'Podcasts results',
   'Reading natijalarim': 'My reading results',
@@ -11867,20 +11871,56 @@ function mockExpandAnswerParens(text) {
   walk(src, 0);
   return out;
 }
+/* Qo'shtirnoq ichidagi so'z ixtiyoriy: o'quvchi uni yozsa ham, yozmasa ham
+   javob to'g'ri ("to be" honest → "to be honest" | "honest"). Qo'shtirnoq
+   ichida | yoki / bo'lsa — har biri alohida variant sifatida olinadi. */
+function mockExpandAnswerQuotes(text) {
+  const src = String(text == null ? '' : text).replace(/[“”„‟«»]/g, '"');
+  const out = [];
+  const seen = {};
+  const push = function (s) {
+    const v = mockNormAnswer(s);
+    if (!v || seen[v]) return;
+    seen[v] = 1;
+    out.push(v);
+  };
+  const join = function (a, b) { return a && b ? a + ' ' + b : (a || b); };
+  const walk = function (s, guard) {
+    const m = /"([^"]*)"/.exec(s);
+    if (!m || guard > 10) { push(s); return; }
+    const before = s.slice(0, m.index).replace(/\s+$/, '');
+    const after = s.slice(m.index + m[0].length).replace(/^\s+/, '');
+    /* 1) qo'shtirnoqdagi so'z tashlab yuboriladi — yozmasa ham to'g'ri */
+    walk(join(before, after), guard + 1);
+    /* 2) qo'shtirnoqdagi so'z joyida turadi — yozsa ham to'g'ri */
+    mockSplitAnswerVariants(m[1]).map(mockNormAnswer).filter(Boolean).forEach(function (word) {
+      walk(join(join(before, word), after), guard + 1);
+    });
+  };
+  walk(src, 0);
+  return out;
+}
 function mockAnswerPartVariants(part) {
-  return mockExpandAnswerParens(part);
+  const out = [];
+  mockExpandAnswerQuotes(part).forEach(function (s) {
+    mockExpandAnswerParens(s).forEach(function (v) {
+      if (out.indexOf(v) < 0) out.push(v);
+    });
+  });
+  return out;
 }
 /* | va / faqat qavs tashqarisida variantlarni ajratadi:
    "color (colour/gray) | hue" → ["color (colour/gray)", "hue"] */
 function mockSplitAnswerVariants(raw) {
   const src = String(raw == null ? '' : raw);
   const out = [];
-  let cur = '', depth = 0;
+  let cur = '', depth = 0, inQuote = false;
   for (let i = 0; i < src.length; i++) {
     const ch = src.charAt(i);
     if (ch === '(') depth++;
     else if (ch === ')' && depth > 0) depth--;
-    if ((ch === '|' || ch === '/') && depth === 0) { out.push(cur); cur = ''; continue; }
+    else if (ch === '"') inQuote = !inQuote;
+    if ((ch === '|' || ch === '/') && depth === 0 && !inQuote) { out.push(cur); cur = ''; continue; }
     cur += ch;
   }
   out.push(cur);
@@ -12430,7 +12470,7 @@ function mockStudentResultsCatHTML(key) {
       <span class="mock-history-ico">${ico(c.icon, 16)}</span>
       <span class="col">
         <b>${esc(a.mockTitle || t(c.label))}</b>
-        <span class="muted small">${esc(mockWhen(a.createdAt))}</span>
+        <span class="muted small">${esc(mockWhen(a.createdAt))}${mockTimedCat(a.category) && a.durationSec != null ? ' · ' + esc(mockFmtDuration(a.durationSec)) : ''}</span>
       </span>
       <span class="mock-history-val">${esc(mockAttemptSummary(a))}</span>
     </button>`;
@@ -12643,6 +12683,26 @@ function mockFmtClock(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 }
+/* Grammar/Vocabulary: test qancha vaqtda yechilgani — soat, daqiqa va
+   sekundlarigacha (masalan "1 soat 12 daq 34 son"). */
+function mockTimedCat(key) { return key === 'grammar' || key === 'vocabulary'; }
+function mockFmtDuration(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rest = s % 60;
+  const parts = [];
+  if (h) parts.push(h + ' ' + t('soat'));
+  if (m) parts.push(m + ' ' + t('daq'));
+  parts.push(rest + ' ' + t('son'));
+  return parts.join(' ');
+}
+function mockDurationHTML(a) {
+  if (!a || !mockTimedCat(a.category) || a.durationSec == null) return '';
+  const sec = Number(a.durationSec);
+  if (!isFinite(sec) || sec < 0) return '';
+  return `<div class="mock-duration muted small">${ico('clock', 13)} ${t('Sarflangan vaqt')}: <b>${esc(mockFmtDuration(sec))}</b></div>`;
+}
 function mockTimerLeft(run) {
   if (!run || !run.deadline) return 0;
   return Math.max(0, Math.round((run.deadline - Date.now()) / 1000));
@@ -12738,7 +12798,7 @@ function mockStart(id) {
   state.mockResultId = '';
   state.mockRun = {
     defId: def.id, def: JSON.parse(JSON.stringify(def)), cat: def.category,
-    answers: {}, idx: 0, attemptId: '',
+    answers: {}, idx: 0, attemptId: '', startedAt: Date.now(),
     text: def.category === 'podcasts' ? String(((state.podcastDrafts || {})[def.id]) || '') : '',
     deadline: def.category === 'reading' ? Date.now() + MOCK_READING_MS : 0
   };
@@ -12873,9 +12933,11 @@ function mockSubmitRun() {
     return;
   }
   const g = mockGrade(def, run.answers);
+  const durationSec = run.startedAt ? Math.max(1, Math.round((Date.now() - run.startedAt) / 1000)) : null;
   const attempt = mockUpsert(Object.assign(base, {
     id: mockNewId(), status: 'graded', answers: run.answers || {},
-    score: g.score, total: g.total, percent: g.percent, cefr: g.cefr
+    score: g.score, total: g.total, percent: g.percent, cefr: g.cefr,
+    durationSec: durationSec
   }));
   state.mockRun = null;
   state.mockResultId = attempt.id;
@@ -12999,6 +13061,7 @@ function mockResultHTML(a, who) {
       </div>
       <div class="mock-score-right">${mockScoreHTML(a)}</div>
     </div>
+    ${mockDurationHTML(a)}
     ${isMcq ? `<button type="button" class="btn btn-xs ghost btn-block" data-act="mock-review" data-id="${esc(a.id)}" aria-expanded="${open}">
       ${ico('eye', 14)} ${open ? t('Javoblarni yopish') : t('Javoblarni ko‘rib chiqish')}</button>
       ${open ? mockReviewHTML(a, who === 'student' ? 'student' : 'teacher') : ''}` : ''}
@@ -13156,6 +13219,7 @@ function mockTeacherRowHTML(a) {
           <span class="mock-person-when">${esc(mockWhen(a.createdAt))}</span>
         </div>
         ${a.mockTitle ? `<div class="mock-person-test">${esc(a.mockTitle)} · ${esc(t(c.label))}</div>` : `<div class="mock-person-test">${esc(t(c.label))}</div>`}
+        ${mockDurationHTML(a)}
       </div>
       <div class="mock-score-right">${mockScoreHTML(a)}</div>
     </div>
@@ -13198,6 +13262,7 @@ function mockTeacherDetailHTML(a) {
           <span class="mock-person-when">${esc(mockWhen(a.createdAt))}</span>
         </div>
         <div class="mock-person-test">${esc(a.mockTitle || t(c.label))} · ${esc(t(c.label))}</div>
+        ${mockDurationHTML(a)}
       </div>
       <div class="mock-score-right">${mockScoreHTML(a)}</div>
     </div>
@@ -13383,8 +13448,11 @@ async function mockNotifyTeacherResult(attempt, st) {
         '🏫 <b>Sinf:</b> ' + esc(who.cls || '—') + '\n' +
         '👥 <b>Guruh:</b> ' + esc(who.group || '—') + '\n' +
         '📘 <b>Mock:</b> ' + esc(attempt.mockTitle || t(c.label)) + ' · ' + esc(t(c.label)) + '\n' +
-        '📊 <b>Natija:</b> ' + esc(score) + '\n\n' +
-        'Javoblar tahlilini ' + place + " bo'limida ko'ring."
+        '📊 <b>Natija:</b> ' + esc(score) + '\n' +
+        (mockTimedCat(attempt.category) && attempt.durationSec != null
+          ? '⏱️ <b>' + t('Sarflangan vaqt') + ':</b> ' + esc(mockFmtDuration(attempt.durationSec)) + '\n'
+          : '') +
+        '\nJavoblar tahlilini ' + place + " bo'limida ko'ring."
     }]);
     return true;
   } catch (e) {
@@ -13421,6 +13489,9 @@ async function mockNotifyStudentResult(attempt) {
     "👤 <b>O'quvchi:</b> " + esc(st.fullName || '') + '\n' +
     '📘 <b>Mock:</b> ' + esc(attempt.mockTitle || t(c.label)) + ' · ' + esc(t(c.label)) + '\n' +
     '📊 <b>' + (auto ? t('Natija') : t('Baho')) + ':</b> ' + result + '\n' +
+    (auto && mockTimedCat(attempt.category) && attempt.durationSec != null
+      ? '⏱️ <b>' + t('Sarflangan vaqt') + ':</b> ' + esc(mockFmtDuration(attempt.durationSec)) + '\n'
+      : '') +
     (attempt.feedback ? '💬 <b>' + t('Ustoz izohi') + ':</b> ' + esc(attempt.feedback) + '\n' : '') +
     '\n' + (place || '<b>' + t('Mock testlar') + '</b>');
   try {
@@ -13848,6 +13919,7 @@ window.__mock = {
   saveDef: mockSaveDef,
   compare: podcastCompare,
   checkAnswer: mockCheckAnswer,
+  fmtDuration: mockFmtDuration,
   defs: mockDefs,
   deleteDef: mockDeleteDef,
   mergeDefs: MockSync.mergeDefs,
