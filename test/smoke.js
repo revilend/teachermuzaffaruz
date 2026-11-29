@@ -1459,6 +1459,20 @@ check(vgCheck({ type: 'written', answer: '"ten" (10)' }, 'ten') &&
 check(vgCheck({ type: 'written', answer: "didn't (did not)" }, 'did not') &&
       vgCheck({ type: 'written', answer: "didn't (did not)" }, "didn't"),
   'mock vg: qisqartma va to‘liq shakl ikkalasi ham to‘g‘ri');
+/* Ustoz qavs ichida yozmasa ham qisqartma va to‘liq shakl bir xil javob */
+check(vgCheck({ type: 'written', answer: "didn't" }, 'did not') &&
+      vgCheck({ type: 'written', answer: 'did not' }, "didn't") &&
+      vgCheck({ type: 'written', answer: "I'm" }, 'I am') &&
+      vgCheck({ type: 'written', answer: "can't" }, 'cannot'),
+  'mock vg: qavssiz qisqartma — didn’t/did not, I’m/I am, can’t/cannot ikkalasi ham to‘g‘ri');
+check(vgCheck({ type: 'written', answer: 'Mr Smith' }, 'Mister Smith') &&
+      vgCheck({ type: 'written', answer: 'etc.' }, 'et cetera') &&
+      vgCheck({ type: 'written', answer: 'e.g.' }, 'for example') &&
+      vgCheck({ type: 'written', answer: 'sb' }, 'somebody'),
+  'mock vg: qavssiz qisqartmalar (Mr, etc., e.g., sb) to‘liq shaklda ham to‘g‘ri');
+check(!vgCheck({ type: 'written', answer: 'etc.' }, 'and so on') &&
+      !vgCheck({ type: 'written', answer: 'I am happy' }, 'I was happy'),
+  'mock vg: qisqartma qoidasi haqiqiy xatoni yashirmaydi');
 check(win.__mock.fmtDuration(3725) === '1 soat 2 daq 5 son' &&
       win.__mock.fmtDuration(65) === '1 daq 5 son' &&
       win.__mock.fmtDuration(9) === '9 son',

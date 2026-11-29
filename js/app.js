@@ -4479,8 +4479,8 @@ Object.assign(I18N_EN, {
   'Yozma javob': 'Written answer',
   'To‘g‘ri javob (so‘z, son yoki gap)': 'Correct answer (word, number or sentence)',
   'Masalan: 25 | twenty five': 'e.g. 25 | twenty five',
-  'Bir nechta qabul qilinadigan variantni | yoki / bilan ajrating; qavs ichidagi so‘z ham to‘g‘ri javob bo‘ladi':
-    'Separate multiple accepted variants with | or /; the word in parentheses is also accepted',
+  'Bir nechta qabul qilinadigan variantni | yoki / bilan ajrating; qavs ichidagi so‘z, qisqartma va uning to‘liq shakli (Mr = Mister, didn’t = did not, etc. = et cetera) qavssiz ham to‘g‘ri javob bo‘ladi':
+    'Separate multiple accepted variants with | or /; words in parentheses, abbreviations and their full forms (Mr = Mister, didn’t = did not, etc. = et cetera) are accepted without parentheses too',
   'Harf / variant qo‘shish': 'Add option / letter',
   'Variantni o‘chirish': 'Delete option',
   'Javobingizni yozing': 'Type your answer',
@@ -11415,9 +11415,10 @@ Object.keys(PODCAST_CONTRACTIONS).forEach(function (k) {
     if (!PODCAST_CONTRACTIONS[bare]) PODCAST_CONTRACTIONS[bare] = PODCAST_CONTRACTIONS[k];
   }
 });
-/* Unvon qisqartmasi va uning to'liq shakli bir xil javob sanaladi:
-   Mr. = Mister, Dr./Dc. = Doctor. Ustoz qaysi shaklda yozganidan qat'i
-   nazar, o'quvchining ikkala shakli ham qabul qilinadi. */
+/* Qisqartma va uning to'liq shakli bir xil javob sanaladi: Mr. = Mister,
+   Dr./Dc. = Doctor, etc. = et cetera, e.g. = for example. Ustoz qaysi shaklda
+   yozganidan qat'i nazar (qavs ichida yozishi shart emas), o'quvchining
+   ikkala shakli ham qabul qilinadi. Qiymat bir so'z yoki so'zlar ro'yxati. */
 const PODCAST_ABBREVIATIONS = {
   mr: 'mister', mister: 'mister',
   mrs: 'missus', missus: 'missus',
@@ -11426,7 +11427,15 @@ const PODCAST_ABBREVIATIONS = {
   jr: 'junior', junior: 'junior',
   sr: 'senior', senior: 'senior',
   rev: 'reverend', reverend: 'reverend',
-  hon: 'honorable', honorable: 'honorable', honourable: 'honorable'
+  hon: 'honorable', honorable: 'honorable', honourable: 'honorable',
+  /* Lotin qisqartmalari */
+  eg: ['for', 'example'], ie: ['that', 'is'], etc: ['et', 'cetera'],
+  vs: ['versus'],
+  /* Umumiy qisqartmalar */
+  approx: ['approximately'],
+  dept: ['department'], govt: ['government'],
+  sb: ['somebody'], sth: ['something'], smth: ['something'],
+  ok: ['okay'], okay: ['okay']
 };
 /* Og'zaki nutqdagi qo'shma shakllar va to'liq yozilishi bir xil javob sanaladi:
    gonna = going to, wanna = want to, gotta = got to, dunno = do not know.
@@ -11495,6 +11504,8 @@ function podcastPrepText(text) {
     return ' ' + num + ' ' + (value === 1 ? 'dollar' : 'dollars') + ' ';
   });
   s = s.replace(/\$/g, ' dollar ');
+  /* "&" ham "and" bilan bir xil ma'no beradi: Fish & chips = Fish and chips */
+  s = s.replace(/\s*&\s*/g, ' and ');
   s = s.replace(/\d[\d,]*(?:\.\d+)?(?![a-z])/gi, function (m) { return podcastNumberWords(m); });
   return s;
 }
@@ -11503,7 +11514,8 @@ function podcastWordVariants(w) {
   const norm = podcastNormWord(w);
   if (!norm) return [];
   if (PODCAST_CONTRACTIONS[norm]) return PODCAST_CONTRACTIONS[norm];
-  if (PODCAST_ABBREVIATIONS[norm]) return [[PODCAST_ABBREVIATIONS[norm]]];
+  const abbr = PODCAST_ABBREVIATIONS[norm];
+  if (abbr) return [Array.isArray(abbr) ? abbr : [abbr]];
   /* dollar/dollars — birlik va ko'plik bir xil javob ($5 = 5 dollars) */
   if (norm === 'dollars') return [['dollar']];
   return [[norm]];
