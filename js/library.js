@@ -561,9 +561,9 @@
       }).join('') + '</select>\n' +
       '<label class="field-label" for="lib-res-title" style="margin-top:8px">' + t('Nomi') + '</label>\n' +
       '<input class="input" id="lib-res-title" type="text" placeholder="' + esc(t('Masalan: Grammar qo\'llanma')) + '" />\n' +
-      '<label class="field-label" for="lib-res-files" style="margin-top:8px">' + t('Fayllar') + '</label>\n' +
-      '<input class="input hw-file-input" id="lib-res-files" type="file" multiple />\n' +
-      '<p class="muted small" id="lib-res-hint">' + t('PDF, Word, Excel, PowerPoint, rasm, video va boshqa fayllar') + '</p>\n' +
+      '<label class="field-label" style="margin-top:8px">' + t('Fayllar') + '</label>\n' +
+      libPickHTML('lib-res-files', t('Fayllarni tanlash'), '', t('Fayl tanlanmagan'), true) +
+      '<p class="muted small" id="lib-res-hint">' + t('PDF, Word, Excel, PowerPoint, rasm, video va boshqa fayllar (bir nechtasini tanlash mumkin)') + '</p>\n' +
       '<div class="field-error" id="lib-res-error"></div>\n' +
       '<div class="modal-actions">\n' +
       '  <button type="button" class="btn btn-ghost" data-act="close-modal">' + t('Bekor qilish') + '</button>\n' +
@@ -641,9 +641,9 @@
   /* ---------------- ustoz: film qo'shish ---------------- */
   /* Fayl tanlash: yashirin input + ko'rinadigan tugma (native input "oddiy matn"
      bo'lib ko'rinmasin, fayl nomi esa tanlanganda ko'rsatiladi) */
-  function libPickHTML(id, btnText, accept, emptyText) {
+  function libPickHTML(id, btnText, accept, emptyText, multiple) {
     return '<div class="lib-pick">\n' +
-      '<input class="hw-file-input" id="' + id + '" type="file"' + (accept ? ' accept="' + esc(accept) + '"' : '') + ' />\n' +
+      '<input class="hw-file-input" id="' + id + '" type="file"' + (accept ? ' accept="' + esc(accept) + '"' : '') + (multiple ? ' multiple' : '') + ' />\n' +
       '<label class="lib-pick-btn" for="' + id + '">' + libIco('upload', 15) + ' <span>' + esc(btnText) + '</span></label>\n' +
       '<div class="lib-pick-name" id="' + id + '-name">' + esc(emptyText) + '</div>\n' +
       '</div>';
@@ -1477,7 +1477,7 @@
   /* Tanlangan fayl nomi tanlash tugmasi ostida ko'rinadi */
   document.addEventListener('change', function (e) {
     var inp = e.target;
-    if (!inp || !inp.id || ['lib-movie-file', 'lib-movie-subs'].indexOf(inp.id) < 0) return;
+    if (!inp || !inp.id || ['lib-movie-file', 'lib-movie-subs', 'lib-res-files'].indexOf(inp.id) < 0) return;
     var nameEl = document.getElementById(inp.id + '-name');
     if (!nameEl) return;
     var files = inp.files ? Array.prototype.slice.call(inp.files) : [];

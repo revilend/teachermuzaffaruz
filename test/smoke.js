@@ -502,6 +502,8 @@ check(quickOrder.indexOf('resources') >= 0 && quickOrder.indexOf('movies') >= 0,
   click('[data-lib-act="add-resource"]');
   check(q('#modal-overlay').hidden === false && !!q('#lib-res-group') && !!q('#lib-res-files'),
     'library: manba qo‘shish modali (guruh + fayl maydoni)');
+  check(!!q('.lib-pick-btn[for="lib-res-files"]') && q('#lib-res-files').multiple === true,
+    "library: manba modalida ko'rinadigan 'Fayllarni tanlash' tugmasi bor (yashirin input yolg'iz emas)");
   const grpOpts = Array.from(q('#lib-res-group').options).map(o => o.textContent);
   check(grpOpts.length === 1 && grpOpts[0].includes('General English'),
     'library: faqat repititorlik guruhi tanlanadi (maktab guruhi ro‘yxatda yo‘q)');
