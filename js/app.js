@@ -11424,12 +11424,84 @@ const PODCAST_ABBREVIATIONS = {
   rev: 'reverend', reverend: 'reverend',
   hon: 'honorable', honorable: 'honorable', honourable: 'honorable'
 };
+/* Og'zaki nutqdagi qo'shma shakllar va to'liq yozilishi bir xil javob sanaladi:
+   gonna = going to, wanna = want to, gotta = got to, dunno = do not know.
+   Ustoz qaysi shaklda yozganidan qat'i nazar, o'quvchining ikkala shakli
+   ham to'g'ri qabul qilinadi. */
+[['gonna', ['going', 'to']], ['wanna', ['want', 'to']], ['gotta', ['got', 'to']],
+ ['hafta', ['have', 'to']], ['oughta', ['ought', 'to']], ['outta', ['out', 'of']],
+ ['lemme', ['let', 'me']], ['gimme', ['give', 'me']], ['kinda', ['kind', 'of']],
+ ['sorta', ['sort', 'of']], ['dunno', ['do', 'not', 'know']],
+ ['coulda', ['could', 'have']], ['woulda', ['would', 'have']],
+ ['shoulda', ['should', 'have']], ['musta', ['must', 'have']]
+].forEach(function (pair) {
+  /* Ustoz yozgan shakl ham, to'liq shakl ham bir xil variantga olib kelinadi */
+  PODCAST_CONTRACTIONS[pair[0]] = [pair[1]];
+  PODCAST_CONTRACTIONS[pair[1].join(' ')] = [pair[1]];
+});
+/* Sonlar so'zda ham, raqamda ham bir xil javob: 5 = five, 25 = twenty five.
+   Dollar belgisi ham so'z bilan teng: $5 = 5 dollars = five dollars. */
+const PODCAST_ONES_WORD = ['zero', 'one', 'two', 'three', 'four', 'five', 'six',
+  'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen',
+  'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const PODCAST_TENS_WORD = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty',
+  'seventy', 'eighty', 'ninety'];
+function podcastUnder1000Words(n) {
+  if (n < 20) return PODCAST_ONES_WORD[n];
+  if (n < 100) {
+    const tens = Math.floor(n / 10), rest = n % 10;
+    return PODCAST_TENS_WORD[tens] + (rest ? ' ' + PODCAST_ONES_WORD[rest] : '');
+  }
+  const hundreds = Math.floor(n / 100), rem = n % 100;
+  return PODCAST_ONES_WORD[hundreds] + ' hundred' + (rem ? ' ' + podcastUnder1000Words(rem) : '');
+}
+function podcastIntWords(digits) {
+  let n = parseInt(String(digits || '0'), 10);
+  if (!isFinite(n) || n < 0) return String(digits || '');
+  if (!n) return 'zero';
+  let out = '';
+  [[1000000000, 'billion'], [1000000, 'million'], [1000, 'thousand']].forEach(function (sc) {
+    if (n >= sc[0]) {
+      const q = Math.floor(n / sc[0]);
+      n -= q * sc[0];
+      out += (out ? ' ' : '') + podcastUnder1000Words(q) + ' ' + sc[1];
+    }
+  });
+  if (n > 0) out += (out ? ' ' : '') + podcastUnder1000Words(n);
+  return out.replace(/\s+/g, ' ').trim();
+}
+function podcastNumberWords(raw) {
+  const s = String(raw == null ? '' : raw).replace(/[,\s]/g, '');
+  if (!s || !/^\d*(?:\.\d+)?$/.test(s)) return String(raw == null ? '' : raw);
+  const parts = s.split('.');
+  let out = podcastIntWords(parts[0] || '0');
+  if (parts.length > 1 && parts[1]) {
+    out += ' point ' + parts[1].split('').map(function (d) {
+      return PODCAST_ONES_WORD[Number(d)] || '';
+    }).join(' ');
+  }
+  return out;
+}
+/* Matnni solishtirishga tayyorlaydi: dollar belgisi so'zga, raqamlar so'zga
+   aylanadi (ikkala tomon uchun bir xil qoida). */
+function podcastPrepText(text) {
+  let s = String(text == null ? '' : text);
+  s = s.replace(/\$\s*(\d[\d,]*(?:\.\d+)?)/g, function (m, num) {
+    const value = Number(String(num).replace(/,/g, ''));
+    return ' ' + num + ' ' + (value === 1 ? 'dollar' : 'dollars') + ' ';
+  });
+  s = s.replace(/\$/g, ' dollar ');
+  s = s.replace(/\d[\d,]*(?:\.\d+)?(?![a-z])/gi, function (m) { return podcastNumberWords(m); });
+  return s;
+}
 /* So'zning barcha mumkin bo'lgan to'liq shakllari (variantlari). */
 function podcastWordVariants(w) {
   const norm = podcastNormWord(w);
   if (!norm) return [];
   if (PODCAST_CONTRACTIONS[norm]) return PODCAST_CONTRACTIONS[norm];
   if (PODCAST_ABBREVIATIONS[norm]) return [[PODCAST_ABBREVIATIONS[norm]]];
+  /* dollar/dollars — birlik va ko'plik bir xil javob ($5 = 5 dollars) */
+  if (norm === 'dollars') return [['dollar']];
   return [[norm]];
 }
 const PODCAST_VARIANT_CAP = 64;
@@ -11540,8 +11612,8 @@ function podcastAlign(tTok, sTok) {
    (masalan he's = he is yoki he has) — matn uzunligidan qat'i nazar tez. */
 function podcastCompare(teacherText, studentText) {
   return podcastAlign(
-    podcastExpandedTokens(podcastTokens(teacherText)),
-    podcastExpandedTokens(podcastTokens(studentText))
+    podcastExpandedTokens(podcastTokens(podcastPrepText(teacherText))),
+    podcastExpandedTokens(podcastTokens(podcastPrepText(studentText)))
   );
 }
 /* Xato so'z ustida qizil chiziq + yonida yashil to'g'ri so'z;
@@ -11830,7 +11902,7 @@ function mockIsWritten(q) { return !!q && q.type === 'written'; }
 /* Javobni so'zlarga ajratib, qisqartmalarning to'liq shakllarini ham hisobga
    oladi: hadn't = had not, don't = do not, he's = he is / he has. */
 function mockAnswerStreams(text) {
-  const words = podcastTokens(text);
+  const words = podcastTokens(podcastPrepText(text));
   if (!words.length) return [];
   const out = [];
   podcastVariantCombos(words).forEach(function (combo) {
@@ -12771,7 +12843,7 @@ function mockSubmitRun() {
     const teacherText = podcastScript(def);
     const cmp = podcastCompare(teacherText, text);
     const attempt = mockUpsert(Object.assign(base, {
-      id: mockNewId(), status: 'pending', text: text, teacherText: teacherText,
+      id: mockNewId(), status: 'graded', text: text, teacherText: teacherText,
       score: cmp.same, total: cmp.total, percent: cmp.percent, cefr: cmp.cefr,
       words: mockWordCount(text), errors: cmp.wrong + cmp.missed + cmp.extra,
       feedback: '', teacherGrade: ''
@@ -13274,7 +13346,7 @@ function mockSaveTeacherGrade(id) {
   if (tEl) a.teacherText = String(tEl.value || '');
   if (fEl) a.feedback = String(fEl.value || '');
   if (gEl) a.teacherGrade = String(gEl.value || '').trim();
-  a.status = a.teacherGrade ? 'graded' : 'pending';
+  a.status = (a.teacherGrade || a.category === 'podcasts') ? 'graded' : 'pending';
   a.gradedAt = a.teacherGrade ? new Date().toISOString() : '';
   mockUpsert(a);
   render();
@@ -13775,6 +13847,7 @@ function mockBDelQuestion(path, idx) {
 window.__mock = {
   saveDef: mockSaveDef,
   compare: podcastCompare,
+  checkAnswer: mockCheckAnswer,
   defs: mockDefs,
   deleteDef: mockDeleteDef,
   mergeDefs: MockSync.mergeDefs,

@@ -1548,6 +1548,11 @@ check(!!q('.pod-diff') && !q('.pod-student-text') && !q('.pod-original'),
 check(await untilLib(() => (cloudStub.db.telegram_outbox || []).some(r =>
   /MOCK NATIJASI/.test(r.text || '') && String(r.chat_id) !== '0'), 2500),
   'mock podcasts: natija o‘quvchining telegramiga ham xabarnoma bo‘lib yuborildi');
+const podAttempt = win.__mock.results().filter(function (a) {
+  return a.category === 'podcasts' && /Azzi/.test(String(a.text || ''));
+})[0];
+check(podAttempt && podAttempt.status === 'graded',
+  'mock podcasts: natija kutishsiz darhol qabul qilinadi (status: graded)');
 /* EN rejim: faqat UI tarjima qilinadi, tekshirilgan matn o‘z holida qoladi */
 clickAct('toggle-lang');
 check(qa('.pod-label').map(function (el) { return el.textContent; }).join('|') === 'Checked text' &&
@@ -1632,6 +1637,42 @@ check(podC.same === podC.total && podC.wrong === 0 && podC.missed === 0 && podC.
 podC = podCmp('Mr. Smith is here.', 'Mrs. Smith is here.');
 check(podC.wrong + podC.missed > 0,
   'mock podcasts: Mr. va Mrs. bir-biriga almashtirilmaydi');
+/* Sonlar raqamda ham, so'zda ham; dollar belgisi ham so'z bilan teng */
+podC = podCmp('I paid $5 for it.', 'I paid five dollars for it.');
+check(podC.same === podC.total && podC.wrong === 0 && podC.missed === 0 && podC.extra === 0,
+  'mock podcasts: $5 = five dollars (dollar belgisi va son so‘zda)');
+podC = podCmp('There are 25 students in the class.', 'There are twenty five students in the class.');
+check(podC.same === podC.total && podC.wrong === 0 && podC.missed === 0 && podC.extra === 0,
+  'mock podcasts: 25 = twenty five (son raqamda ham, so‘zda ham)');
+podC = podCmp('It costs $1 today.', 'It costs one dollar today.');
+check(podC.same === podC.total && podC.wrong === 0 && podC.missed === 0 && podC.extra === 0,
+  'mock podcasts: $1 = one dollar (birlik shakli)');
+/* Og'zaki qo'shma shakllar va to'liq yozilishi: gonna = going to, wanna = want to */
+podC = podCmp('I am gonna call you.', 'I am going to call you.');
+check(podC.same === podC.total && podC.wrong === 0 && podC.missed === 0 && podC.extra === 0,
+  'mock podcasts: gonna = going to');
+podC = podCmp('I wanna go home.', 'I want to go home.');
+check(podC.same === podC.total && podC.wrong === 0 && podC.missed === 0 && podC.extra === 0,
+  'mock podcasts: wanna = want to');
+podC = podCmp('I gotta go now.', 'I got to go now.');
+check(podC.same === podC.total && podC.wrong === 0 && podC.missed === 0 && podC.extra === 0,
+  'mock podcasts: gotta = got to');
+podC = podCmp('I dunno.', 'I do not know.');
+check(podC.same === podC.total && podC.wrong === 0 && podC.missed === 0 && podC.extra === 0,
+  'mock podcasts: dunno = do not know');
+/* Yozma (written) savollarda ham xuddi shu qoidalar amal qiladi */
+const mockAnswerOk = win.__mock.checkAnswer;
+check(mockAnswerOk({ type: 'written', answer: 'five' }, '5') &&
+      mockAnswerOk({ type: 'written', answer: '5' }, 'five'),
+  'mock written: son raqamda ham, so‘zda ham to‘g‘ri');
+check(mockAnswerOk({ type: 'written', answer: '$5' }, '5 dollars') &&
+      mockAnswerOk({ type: 'written', answer: '5 dollars' }, '$5'),
+  'mock written: $5 = 5 dollars');
+check(mockAnswerOk({ type: 'written', answer: 'gonna' }, 'going to') &&
+      mockAnswerOk({ type: 'written', answer: 'want to' }, 'wanna'),
+  'mock written: gonna = going to, wanna = want to');
+check(!mockAnswerOk({ type: 'written', answer: 'five' }, 'six'),
+  'mock written: qoida haqiqiy xatoni yashirmaydi (five ≠ six)');
 
 click('[data-act="nav"][data-screen="profile"]');
 check(text().includes('Parolni o\'zgartirish'), 'student: profilda parol o\'zgartirish tugmasi');
