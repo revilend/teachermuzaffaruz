@@ -3594,7 +3594,15 @@ html { scrollbar-gutter: stable; }
   .btn-xs:active, .link-btn:active, .role-card:active, .day-box:active {
     transform: none;
   }
-  .quick:active, .stat:active, .card:active { background-color: rgba(79, 70, 229, 0.05); }
+  /* Fon faqat o'zi bosiladigan yuzada yumshoq o'zgaradi. Ilgari bu yerda
+     `.card:active` ham bor edi: :active ota-kartaga ham tushgani uchun karta
+     ichidagi har qanday tugma bosilganda butun karta foni lipillab ketardi. */
+  .quick:active, .stat:active,
+  .card[data-act]:active, button.card:active, a.card:active {
+    background-color: rgba(79, 70, 229, 0.05);
+  }
+  .card, .quick, .stat { transition: background-color 0.15s var(--ease), box-shadow 0.2s var(--ease), transform 0.2s var(--ease); }
+  .card:active, .quick:active, .stat:active { transition-duration: 0.08s, 0.2s, 0.2s; }
   /* Hover'da karta joyidan siljimaydi (sichqoncha quvib yurmaydi) */
   .hero-card:hover { transform: none; }
 }
