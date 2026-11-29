@@ -1659,12 +1659,29 @@ def _iso_age_seconds(value):
         return None
 
 
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _plain_match_text(value) -> str:
+    """Taqqoslash uchun matn: HTML teglar va entity'lar olib tashlanadi.
+
+    Sayt xabar matnini esc() bilan yozadi (E'zoza → E&#39;zoza), bot esa
+    payload'dagi xom ismni qidiradi. Entity'lar ochilmasa nom topilmay,
+    ustozga xabar ikki marta ketadi.
+    """
+    s = html.unescape(str(value if value is not None else ""))
+    s = _HTML_TAG_RE.sub(" ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s.casefold()
+
+
 def _outbox_has(chat_id, needles, max_age_seconds=OUTBOX_DEDUPE_SECONDS) -> bool:
     """Shu chatga yaqin vaqt ichida aynan shu xabar navbatga qo'yilganmi?
 
     Sayt allaqachon xabar yozgan bo'lsa, bot ikkinchi marta yubormaydi.
     """
-    keys = [str(n) for n in (needles or []) if str(n or "").strip()]
+    keys = [_plain_match_text(n) for n in (needles or [])]
+    keys = [k for k in keys if k]
     if not keys:
         return False
     # telegram_outbox.chat_id bigint: ustoz uchun "0" sentineli ishlatiladi
@@ -1679,7 +1696,7 @@ def _outbox_has(chat_id, needles, max_age_seconds=OUTBOX_DEDUPE_SECONDS) -> bool
         age = _iso_age_seconds(r.get("created_at"))
         if age is not None and age > max_age_seconds:
             continue
-        text = str(r.get("text") or "")
+        text = _plain_match_text(r.get("text"))
         # Navbatdan yuborilmagan (failed) xabar bildirishnomani to'smasin.
         if str(r.get("status") or "").lower() == "failed":
             continue
