@@ -3270,6 +3270,20 @@ html[data-theme="dark"] .mock-tab.is-active { color: #fff; }
 #hw-desc { max-height: 70vh; overflow-y: auto; line-height: 1.55; resize: vertical; }
 .mock-build-izoh { margin-top: 8px; }
 .mock-add-task { margin-top: 10px; }
+/* "Savol qo'shish" / "Part qo'shish" tugmalari savol matni va izoh maydoniga
+   yopishib qolmasin — har bir blok oldidan bir xil bo'shliq */
+.mock-build-qs > [data-act="mock-b-add-q"],
+.mock-build > [data-act="mock-b-add-part"],
+.mock-build > [data-act="mock-b-add-task"],
+.mock-build > [data-act="mock-b-add-speak"] {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mock-build-qs { display: flex; flex-direction: column; gap: 2px; }
+.mock-build-qs > .mock-build-sub { margin-bottom: 4px; }
+.mock-add-opt { display: inline-flex; align-items: center; gap: 4px; }
 .mock-file-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .mock-file-row input[type="file"] { font-size: 11.5px; max-width: 100%; }
 .mock-builder-img { max-width: 220px; margin: 0; }

@@ -1874,6 +1874,9 @@ clickAct('mock-add');
 setVal('[data-mb="title"]', 'Written & Letters Test');
 click('[data-act="mock-b-step"][data-step="questions"]');
 setVal('[data-mb="parts.0.questions.0.text"]', 'Write the number of visitors.');
+const addQBtn = q('[data-act="mock-b-add-q"][data-path="parts.0.questions"]');
+check(!!addQBtn && addQBtn.classList.contains('mock-add-task'),
+  'mock builder: “Savol qo‘shish” tugmasi savol matniga yopishmaydi (ajratilgan bo‘shliq)');
 click('[data-act="mock-b-add-opt"][data-path="parts.0.questions.0"]');
 click('[data-act="mock-b-add-opt"][data-path="parts.0.questions.0"]');
 check(!!q('[data-mb="parts.0.questions.0.opts.3"]') && !!q('[data-mb="parts.0.questions.0.opts.4"]'),

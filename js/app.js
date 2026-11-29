@@ -13600,7 +13600,7 @@ function mockBQuestionsBlock(path, label) {
   return `<div class="mock-build-qs">
     <div class="mock-build-sub">${esc(label)}</div>
     ${qs.map(function (q, i) { return mockBQFields(path + '.' + i, q, i); }).join('')}
-    <button type="button" class="btn btn-xs ghost" data-act="mock-b-add-q" data-path="${esc(path)}">${ico('plus', 13)} ${t('Savol qo‘shish')}</button>
+    <button type="button" class="btn btn-xs ghost mock-add-task" data-act="mock-b-add-q" data-path="${esc(path)}">${ico('plus', 13)} ${t('Savol qo‘shish')}</button>
   </div>`;
 }
 function mockGroupChecksHTML(selected, act) {
