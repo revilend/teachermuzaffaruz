@@ -437,6 +437,9 @@ async def main():
     _cds1 = [cd for _t, cd in btn_texts(st.answers[0]["reply_markup"])]
     check("start_login" in _cds1,
           "start: xush kelibsiz xabar patida [🔑 Login orqali kirish] (callback=start_login)")
+    check("pastki menyudagi" not in st.answers[0]["text"] and
+          "/login jasur 123" not in st.answers[0]["text"],
+          "start: xabardagi ortiqcha yo'riqnoma matni olib tashlandi")
 
     # 1b) /start — allaqachon bazaga bog'langan foydalanuvchi (Jasur, chat 555)
     st = Msg(555, "/start")
@@ -600,8 +603,8 @@ async def main():
     await B.btn_student_login(m)
     check("1-qadam" in m.answers[0]["text"] and "loginingizni" in m.answers[0]["text"],
           "menyu: login tugmasi -> 1-qadam (login so'raydi)")
-    check(any(cd == "cancel_login" for _t, cd in btn_texts(m.answers[0]["reply_markup"])),
-          "menyu: 1-qadam xabarida [❌ Bekor qilish] inline tugmasi")
+    check(btn_texts(m.answers[0]["reply_markup"]) == [],
+          "menyu: 1-qadam xabarida inline tugma yo'q")
     check(999 in B.pending_logins, "menyu: chat 999 kutish holatiga o'tdi")
     check(B.pending_logins.get(999, {}).get("step") == "waiting_login",
           "menyu: kutish holati step=waiting_login")
@@ -660,8 +663,8 @@ async def main():
           "2qadam: start_login callback -> waiting_login")
     check(any("1-qadam" in (s["text"] or "") for s in fb.sent),
           "2qadam: '1-qadam: loginingizni kiriting' yuborildi")
-    check(any(cd == "cancel_login" for _t, cd in btn_texts(fb.sent[-1]["reply_markup"])),
-          "2qadam: 1-qadam xabarida [❌ Bekor qilish] tugmasi")
+    check(btn_texts(fb.sent[-1]["reply_markup"]) == [],
+          "2qadam: 1-qadam xabarida inline tugma yo'q")
 
     m = Msg(888, "yoqlogin")
     await B.on_free_text(m)
@@ -678,9 +681,8 @@ async def main():
     check(any("Login qabul qilindi" in (a["text"] or "") and "malika" in (a["text"] or "")
               for a in m.answers),
           "2qadam: 'Login qabul qilindi! (malika)' xabari")
-    _cds2 = [cd for _t, cd in btn_texts(m.answers[-1]["reply_markup"])]
-    check("start_login" in _cds2 and "cancel_login" in _cds2,
-          "2qadam: [🔄 Boshqa login kiritish] + [❌ Bekor qilish] tugmalari")
+    check(btn_texts(m.answers[-1]["reply_markup"]) == [],
+          "2qadam: parol so'rovida inline tugma yo'q")
 
     m = Msg(888, "wrong")
     await B.on_free_text(m)
@@ -688,8 +690,8 @@ async def main():
           "2qadam: parol noto'g'ri -> xabar")
     check(B.pending_logins.get(888, {}).get("step") == "waiting_password",
           "2qadam: noto'g'ri paroldan keyin waiting_password saqlanadi")
-    check(any(cd == "start_login" for _t, cd in btn_texts(m.answers[-1]["reply_markup"])),
-          "2qadam: parol xatosida [🔄 Boshqa login kiritish] tugmasi")
+    check(btn_texts(m.answers[-1]["reply_markup"]) == [],
+          "2qadam: parol xatosida ham inline tugma yo'q")
 
     m = Msg(888, "123")
     await B.on_free_text(m)
@@ -705,10 +707,9 @@ async def main():
 
     B.pending_logins.clear()
     await B.cb_login_start(Call(777, "start_login"))
-    await B.cb_login_cancel(Call(777, "cancel_login"))
-    check(777 not in B.pending_logins, "2qadam: cancel_login -> kutish holati tozalandi")
-    check(any("bekor qilindi" in (s["text"] or "") for s in fb.sent),
-          "2qadam: 'Ulanish bekor qilindi' xabari")
+    check(not hasattr(B, "cb_login_cancel") and
+          not any(cd == "cancel_login" for _t, cd in btn_texts(fb.sent[-1]["reply_markup"])),
+          "2qadam: [❌ Bekor qilish] tugmasi va handleri butunlay olib tashlandi")
 
     B.pending_logins.clear()
     m = Msg(888, "nilufar 123")

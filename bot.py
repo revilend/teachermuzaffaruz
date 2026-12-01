@@ -349,9 +349,7 @@ async def cmd_start(message: types.Message, state: FSMContext):
                 f"Assalomu alaykum, <b>{user_name}</b>!\n\n"
                 "Teacher Muzaffar Amirovning ingliz tili platformasiga xush kelibsiz!\n\n"
                 "Hisobingizni ulash uchun quyidagi tugmani bosing:\n"
-                "🔑 <b>Login orqali kirish</b>\n\n"
-                "Yoki pastki menyudagi <b>🔑 Login orqali ulash</b> tugmasidan foydalaning "
-                "(<code>/login jasur 123</code> yoki <code>jasur 123</code> tezkor kirish ham ishlaydi)."
+                "🔑 <b>Login orqali kirish</b>"
             )
             login_inline = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="🔑 Login orqali kirish", callback_data="start_login")]
@@ -581,7 +579,7 @@ async def _finish_login_password(message: types.Message, uid: int, login: str, p
             return
         await message.answer(
             "❌ <b>Parol noto'g'ri!</b>\nIltimos, parolni qaytadan kiriting:",
-            reply_markup=login_inline_kb(include_restart=True), parse_mode="HTML",
+            parse_mode="HTML",
         )
         return
     try:
@@ -595,7 +593,7 @@ async def _finish_login_password(message: types.Message, uid: int, login: str, p
         pending_logins[uid] = {"step": "waiting_login"}
         await message.answer(
             "❌ <b>Bunday login topilmadi!</b>\nIltimos, loginingizni tekshirib qaytadan kiriting:",
-            reply_markup=login_inline_kb(), parse_mode="HTML",
+            parse_mode="HTML",
         )
         return
     st = rows[0]
@@ -603,7 +601,7 @@ async def _finish_login_password(message: types.Message, uid: int, login: str, p
     if not check_password_match(pwd, st_pwd):
         await message.answer(
             "❌ <b>Parol noto'g'ri!</b>\nIltimos, parolni qaytadan kiriting:",
-            reply_markup=login_inline_kb(include_restart=True), parse_mode="HTML",
+            parse_mode="HTML",
         )
         return
     try:
@@ -634,21 +632,11 @@ pending_logins = {}  # chat_id -> {"step": "waiting_login"|"waiting_password", "
 LOGIN_STEP1_TEXT = "👤 <b>1-qadam:</b> Iltimos, <b>loginingizni</b> kiriting:"
 
 
-def login_inline_kb(include_restart: bool = False) -> InlineKeyboardMarkup:
-    '''Login oqimi inline tugmalari: [🔄 Boshqa login] (ixtiyoriy) + [❌ Bekor qilish].'''
-    rows = []
-    if include_restart:
-        rows.append([InlineKeyboardButton(text="🔄 Boshqa login kiritish", callback_data="start_login")])
-    rows.append([InlineKeyboardButton(text="❌ Bekor qilish", callback_data="cancel_login")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
 async def start_login_flow_send(chat_id: int):
     '''1-qadamni bot orqali yuboradi (inline tugma bosilganda).'''
     pending_logins[chat_id] = {"step": "waiting_login"}
     try:
-        await bot.send_message(chat_id, LOGIN_STEP1_TEXT,
-                               reply_markup=login_inline_kb(), parse_mode="HTML")
+        await bot.send_message(chat_id, LOGIN_STEP1_TEXT, parse_mode="HTML")
     except Exception as e:
         logging.error(f"start_login_flow_send: {e}")
 
@@ -678,7 +666,7 @@ async def btn_student_login(message: types.Message):
         return
     pending_logins[message.from_user.id] = {"step": "waiting_login"}
     try:
-        await message.answer(LOGIN_STEP1_TEXT, reply_markup=login_inline_kb(), parse_mode="HTML")
+        await message.answer(LOGIN_STEP1_TEXT, parse_mode="HTML")
     except Exception as e:
         logging.error(f"btn_student_login: {e}")
 
@@ -686,31 +674,12 @@ async def btn_student_login(message: types.Message):
 # ---------------- 2 qadamli login: inline tugmalar ----------------
 @dp.callback_query(F.data == "start_login")
 async def cb_login_start(call: types.CallbackQuery):
-    '''[🔑 Login orqali kirish] / [🔄 Boshqa login kiritish] → 1-qadamni boshlaydi.'''
+    '''[🔑 Login orqali kirish] → 1-qadamni boshlaydi.'''
     try:
         await call.answer()
     except Exception:
         pass
     await start_login_flow_send(call.from_user.id)
-
-
-@dp.callback_query(F.data == "cancel_login")
-async def cb_login_cancel(call: types.CallbackQuery):
-    '''[❌ Bekor qilish] → kutish holatini tozalaydi.'''
-    pending_logins.pop(call.from_user.id, None)
-    try:
-        await call.answer("Ulanish bekor qilindi")
-    except Exception:
-        pass
-    try:
-        await bot.send_message(
-            call.from_user.id,
-            "❌ <b>Ulanish bekor qilindi.</b>\n\n"
-            "Yana urinishingiz uchun menyudan <b>🔑 Login orqali ulash</b> tugmasini bosing.",
-            parse_mode="HTML",
-        )
-    except Exception as e:
-        logging.error(f"cb_login_cancel: {e}")
 
 
 @dp.message(F.text == STUDENT_MENU["grades"])
@@ -2403,14 +2372,14 @@ async def on_free_text(message: types.Message):
             if not await _login_exists(login):
                 await message.answer(
                     "❌ <b>Bunday login topilmadi!</b>\nIltimos, loginingizni tekshirib qaytadan kiriting:",
-                    reply_markup=login_inline_kb(), parse_mode="HTML",
+                    parse_mode="HTML",
                 )
                 return
             pending_logins[uid] = {"step": "waiting_password", "login": login}
             await message.answer(
                 f"✅ <b>Login qabul qilindi!</b> (<code>{html.escape(login)}</code>)\n\n"
                 "🔒 <b>2-qadam:</b> Endi <b>parolingizni</b> kiriting:",
-                reply_markup=login_inline_kb(include_restart=True), parse_mode="HTML",
+                parse_mode="HTML",
             )
             return
 
