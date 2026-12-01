@@ -3777,8 +3777,8 @@ const I18N_EN = {
   'Barchasi': 'All',
   /* --- Kirish sahifasi (hero): sarlavha, tavsif, 3 ta ma'lumot kartasi --- */
   'English Teacher — Muzaffar Amirov': 'English Teacher — Muzaffar Amirov',
-  "5–11-sinf o'quvchilari va repetitorlik guruhlari uchun zamonaviy raqamli ingliz tili ta'lim platformasi: uyga vazifalar, 10 ballik baholar jurnali, davomat va speaking nazorati — barchasi bitta tizimda.":
-    'A modern digital English learning platform for grades 5–11 and tutoring groups: homework, a 10-point gradebook, attendance and speaking assessment — all in one system.',
+  "5–11-sinf o'quvchilari va repetitorlik guruhlari uchun zamonaviy raqamli ingliz tili ta'lim platformasi: uyga vazifalar, 10 ballik baholar jurnali, davomat, speaking nazorati va mock testlar — barchasi bitta tizimda.":
+    'A modern digital English learning platform for grades 5–11 and tutoring groups: homework, a 10-point gradebook, attendance, speaking assessment and mock tests — all in one system.',
   'Tizimga kirish': 'Sign In', 'Orqaga': 'Back',
   'Interaktiv uyga vazifalar': 'Interactive Homework',
   "Video, audio va hujjatlar bilan ishlash, tezlikni boshqarish va topshiriqlarni onlayn yuborish imkoniyati.":
@@ -3786,6 +3786,8 @@ const I18N_EN = {
   '10 ballik elektron jurnal': '10-Point Digital Gradebook',
   "Har bir dars uchun baholar, haftalik va umumiy o'rtacha ko'rsatkich hamda aniq davomat statistikasi.":
     'Lesson-by-lesson grades, weekly and overall averages, and precise attendance statistics.',
+  "Reading, Listening, Writing, Speaking, Grammar va Vocabulary bo'limlari bo'yicha mock imtihonlar, avtomatik natija va tahlil.":
+    'Mock exams across Reading, Listening, Writing, Speaking, Grammar and Vocabulary, with instant results and analysis.',
   'Speaking nazorati (@uzbekspeakingcheckbot)': 'Speaking Assessment (@uzbekspeakingcheckbot)',
   "Video topshiriqlarni sayt va Telegram orqali qabul qilish, baholash va natijalarni tezkor yetkazish.":
     'Receive video assignments via the website and Telegram, grade them and deliver results instantly.',
@@ -5209,7 +5211,7 @@ function landingScreen() {
     <section class="landing-hero">
       <span class="landing-kicker">${ico('gradCap', 15)} English Teacher</span>
       <h1 class="landing-title">${t('English Teacher — Muzaffar Amirov')}</h1>
-      <p class="landing-sub">${t("5–11-sinf o'quvchilari va repetitorlik guruhlari uchun zamonaviy raqamli ingliz tili ta'lim platformasi: uyga vazifalar, 10 ballik baholar jurnali, davomat va speaking nazorati — barchasi bitta tizimda.")}</p>
+      <p class="landing-sub">${t("5–11-sinf o'quvchilari va repetitorlik guruhlari uchun zamonaviy raqamli ingliz tili ta'lim platformasi: uyga vazifalar, 10 ballik baholar jurnali, davomat, speaking nazorati va mock testlar — barchasi bitta tizimda.")}</p>
       <button type="button" class="btn btn-primary landing-cta" data-act="auth-login-open">${t('Tizimga kirish')} ${ico('arrowRight', 16)}</button>
     </section>
 
@@ -5226,6 +5228,13 @@ function landingScreen() {
         <div class="landing-fbody">
           <b>${t('10 ballik elektron jurnal')}</b>
           <span>${t("Har bir dars uchun baholar, haftalik va umumiy o'rtacha ko'rsatkich hamda aniq davomat statistikasi.")}</span>
+        </div>
+      </article>
+      <article class="landing-feature">
+        <span class="landing-fico tint-violet">${ico('gradCap', 20)}</span>
+        <div class="landing-fbody">
+          <b>${t('Mock testlar')}</b>
+          <span>${t("Reading, Listening, Writing, Speaking, Grammar va Vocabulary bo'limlari bo'yicha mock imtihonlar, avtomatik natija va tahlil.")}</span>
         </div>
       </article>
       <article class="landing-feature">

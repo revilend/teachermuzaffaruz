@@ -2202,6 +2202,10 @@ html[data-theme="dark"] .hw-media .plyr--audio .plyr__controls .plyr__control[ar
   background: linear-gradient(135deg, #10b981 0%, #059669 100%);
   box-shadow: 0 8px 18px rgba(16, 185, 129, 0.28);
 }
+.landing-fico.tint-violet {
+  background: linear-gradient(135deg, #a855f7 0%, #7c3aed 100%);
+  box-shadow: 0 8px 18px rgba(147, 51, 234, 0.28);
+}
 .landing-fico.tone-telegram {
   background: linear-gradient(135deg, #2AABEE 0%, #229ED9 100%);
   box-shadow: 0 8px 18px rgba(42, 171, 238, 0.28);

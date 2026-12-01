@@ -387,7 +387,7 @@ const TODAY = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(no
 check(text().includes('English Teacher — Muzaffar Amirov'), 'landing: sarlavha "English Teacher — Muzaffar Amirov"');
 check(!!q('[data-act="auth-login-open"]'), 'landing: "Kirish" tugmasi mavjud');
 check(text().includes('Tizimga kirish'), 'landing: "Tizimga kirish" CTA');
-check(qa('.landing-feature').length === 3, 'landing: 3 ta imkoniyat kartasi');
+check(qa('.landing-feature').length === 4, 'landing: 4 ta imkoniyat kartasi');
 click('[data-act="auth-login-open"]');
 check(!!q('#login-input'), 'login: Login inputi mavjud');
 check(!!q('#password-input'), 'login: Parol inputi mavjud');
@@ -3588,11 +3588,12 @@ await (async () => {
     'landing: qisqa tavsif matni');
   check(!!q('.landing-hero') && !!q('.landing-title') && !!q('.landing-sub'),
     'landing: hero bloki (sarlavha + tavsif)');
-  check(qa('.landing-feature').length === 3, 'landing: 3 ta imkoniyat kartasi (tablarsiz)');
+  check(qa('.landing-feature').length === 4, 'landing: 4 ta imkoniyat kartasi (tablarsiz)');
   check(text().includes('Interaktiv uyga vazifalar') &&
         text().includes('10 ballik elektron jurnal') &&
-        text().includes('Speaking nazorati (@uzbekspeakingcheckbot)'), 'landing: 3 karta sarlavhalari to\u2019liq');
-  check(qa('.landing-feature svg').length === 3, 'landing: har bir kartada SVG ikonka');
+        text().includes('Mock testlar') &&
+        text().includes('Speaking nazorati (@uzbekspeakingcheckbot)'), 'landing: 4 karta sarlavhalari to\u2019liq');
+  check(qa('.landing-feature svg').length === 4, 'landing: har bir kartada SVG ikonka');
   check(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(q('.landing').textContent),
     'landing: emoji yo\u2019q (faqat ICON/ico SVG)');
   check(!!q('.landing-footer') && text().includes('teachermuzaffar.uz') &&
