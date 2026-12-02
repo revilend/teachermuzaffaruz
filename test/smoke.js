@@ -1391,6 +1391,8 @@ click('[data-act="mock-start"][data-id="md_read"]');
 check((q('#mock-timer') || {}).textContent === '60:00', 'mock reading: 60 daqiqalik taymer boshlandi');
 check(!!q('.mock-passage') && qa('[data-act="mock-pick"]').length === 12,
   'mock reading: matn va 12 ta variant ko‘rinadi');
+check(((q('.mock-passage-title') || {}).textContent || '').includes('Passage 1'),
+  'mock reading: qism nomi «Passage 1» ko‘rinadi (eski «Part 1» ham shunday ko‘rsatiladi)');
 check(q('[data-act="mock-submit"]').disabled === true, 'mock reading: javobsiz “Yuborish” bloklangan');
 ['r1', 'r2', 'r3', 'r4'].forEach(function (qid) {
   click('[data-act="mock-pick"][data-mq="' + qid + '"][data-mopt="0"]');
@@ -1514,6 +1516,8 @@ click('[data-act="mock-start"][data-id="md_listen"]');
 const listenAudio = q('.mock-audio');
 check(!!listenAudio && !listenAudio.hasAttribute('controls'),
   'mock listening: audio pleyeri boshqaruvsiz (pauza/seek yo‘q)');
+check(((q('.mock-passage-title') || {}).textContent || '').includes('Task 1'),
+  'mock listening: qism nomi «Task 1» ko‘rinadi');
 check(!!q('.mock-listen-locknote') && text().includes('bir marta'),
   'mock listening: bir martalik ijro ogohlantirishi ko‘rinadi');
 clickAct('mock-exit');

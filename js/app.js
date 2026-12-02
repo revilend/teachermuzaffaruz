@@ -12062,6 +12062,12 @@ function mockNormalizeQuestion(q) {
     izoh: String(q.izoh || '').trim()
   };
 }
+/* Reading qismlari «Passage N» deb nomlanadi. Eski mocklarda standart nom
+   «Part N» bo'lib qolgan — ko'rsatishda «Passage N»ga o'giramiz. */
+function mockPartTitle(title, i) {
+  const s = String(title == null ? '' : title).trim();
+  return (!s || /^part\s*\d+$/i.test(s)) ? ('Passage ' + (i + 1)) : s;
+}
 function mockNormalizeDef(def) {
   const out = Object.assign({}, def);
   const cat = mockCat(out.category).key;
@@ -12083,7 +12089,7 @@ function mockNormalizeDef(def) {
     out.parts = (Array.isArray(out.parts) ? out.parts : []).map(function (p, i) {
       return {
         id: p.id || mockNewId('p'),
-        title: String(p.title || '').trim() || ('Part ' + (i + 1)),
+        title: mockPartTitle(p.title, i),
         cefr: String(p.cefr || out.cefr || '').trim().toUpperCase(),
         passage: String(p.passage || '').trim(),
         questions: (Array.isArray(p.questions) ? p.questions : []).map(mockNormalizeQuestion)
@@ -12624,7 +12630,7 @@ function mockRunHeadHTML(c, step) {
 function mockRunSections(def) {
   if (def.category === 'reading') {
     return (def.parts || []).map(function (p, i) {
-      return { id: p.id, title: p.title || ('Part ' + (i + 1)), cefr: p.cefr, passage: p.passage, instruction: '', imageUrl: '', audioUrl: '', questions: p.questions || [] };
+      return { id: p.id, title: mockPartTitle(p.title, i), cefr: p.cefr, passage: p.passage, instruction: '', imageUrl: '', audioUrl: '', questions: p.questions || [] };
     });
   }
   if (def.category === 'listening') {
@@ -13611,7 +13617,7 @@ function mockQuestionValid(q) {
   return (Array.isArray(q.opts) ? q.opts : []).filter(function (o) { return String(o == null ? '' : o).trim(); }).length >= 2;
 }
 function mockNewPart(index, cefr) {
-  return { id: mockNewId('p'), title: 'Part ' + (index + 1), cefr: cefr || 'B1', passage: '', questions: [mockNewQuestion(cefr || 'B1')] };
+  return { id: mockNewId('p'), title: 'Passage ' + (index + 1), cefr: cefr || 'B1', passage: '', questions: [mockNewQuestion(cefr || 'B1')] };
 }
 function mockNewTask(index, cefr) {
   return { id: mockNewId('tk'), title: 'Task ' + (index + 1), cefr: cefr || 'B1', instruction: '', audioUrl: '', audioName: '', imageUrl: '', imageName: '', questions: [mockNewQuestion(cefr || 'B1')] };
@@ -13773,7 +13779,7 @@ function mockBuilderBodyHTML(def, c, step) {
     ${mockThresholdsHTML(def)}
     ${(def.parts || []).map(function (p, i) {
       const base = 'parts.' + i;
-      const head = (p.title || 'Part ' + (i + 1));
+      const head = mockPartTitle(p.title, i);
       if (step === 'text') {
         return `<div class="mock-build-part">
           <div class="mock-build-part-head"><b>${esc(head)}</b>
