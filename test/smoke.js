@@ -1377,6 +1377,13 @@ win.__mock.saveDef({
     { id: 'sp4', text: 'Would you recommend it to a visitor?' }
   ]
 }, true);
+/* Bildirishnoma: mockga guruh qo'shilganda faqat YANGI guruh hisobga olinadi */
+check(win.__mock.pendingNotify({ groupIds: ['g1', 'g2'] }, ['g1']).join(',') === 'g2',
+  'mock bildirishnoma: faqat yangi qo‘shilgan guruhga xabar');
+check(win.__mock.pendingNotify({ groupIds: ['g1', 'g2'], notifyGroupIds: ['g1', 'g2'] }, []).join(',') === '',
+  'mock bildirishnoma: saqlangan notified guruhlar takror xabar olmaydi');
+check(win.__mock.pendingNotify({ groupIds: ['g1'] }, ['g1']).join(',') === '',
+  'mock bildirishnoma: yangi guruh bo‘lmasa xabar yo‘q');
 closeStudentView();
 openStudentView('mock');
 check(qa('[data-act="mock-cat-open"]').length === 7, 'mock: 7 kartali grid o‘quvchida ham bir xil');

@@ -1882,6 +1882,20 @@ _MOCK_TESTS_STATE_KEY = "mock_tests_state"
 _mock_tests_state = None  # mock id -> biriktirilgan guruhlar (oxirgi holat)
 
 
+def _mock_row_group_ids(row: dict) -> list:
+    """mock_tests qatoridagi guruhlar: group_ids ustuni bo'sh bo'lsa payload'dan.
+
+    Eski yozuvlarda ustun bo'sh qolgan, guruh esa faqat payload.groupIds'da.
+    Fallback bo'lmasa, ustun keyin to'lganda ESKI guruhlar ham "yangi" bo'lib
+    ko'rinib, ularga bildirishnoma qayta ketardi.
+    """
+    payload = row.get("payload") if isinstance(row.get("payload"), dict) else {}
+    raw = row.get("group_ids")
+    if not _id_list(raw):
+        raw = payload.get("groupIds")
+    return _id_list(raw)
+
+
 async def mock_tests_tick() -> int:
     """Yangi mock yoki guruhga yangi biriktirilgan mock → o'quvchilarga xabar."""
     global _mock_tests_state
@@ -1900,7 +1914,7 @@ async def mock_tests_tick() -> int:
         stored = _setting_read(_MOCK_TESTS_STATE_KEY)
         if stored is None:
             # Birinchi ishga tushish: mavjud mocklarni SPAM qilmaymiz
-            _mock_tests_state = {str(r.get("id")): _id_list(r.get("group_ids")) for r in rows}
+            _mock_tests_state = {str(r.get("id")): _mock_row_group_ids(r) for r in rows}
             _setting_write(_MOCK_TESTS_STATE_KEY, json.dumps(_mock_tests_state))
             logging.info(f"mock tests watcher: {len(rows)} ta mavjud mock ko'rib chiqildi")
             return 0
@@ -1916,7 +1930,7 @@ async def mock_tests_tick() -> int:
     for r in rows:
         mid = str(r.get("id"))
         current_ids.add(mid)
-        groups = _id_list(r.get("group_ids"))
+        groups = _mock_row_group_ids(r)
         prev = _mock_tests_state.get(mid)
         if prev is None:
             new_groups = groups

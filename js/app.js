@@ -11843,6 +11843,30 @@ function mockGroupIds(def) {
   });
   return out;
 }
+/* Bildirishnoma: faqat OLDIN xabar berilmagan guruhlarga ketadi.
+   def.notifyGroupIds — shu mock uchun xabar yuborilgan guruhlar (bulutga ham
+   saqlanadi); eski mocklarda u yo'q, shuning uchun oldingi guruhlar (prev) ham
+   hisobga olinadi. Shu tufayli guruh qo'shilganda eski guruhlarga xabar
+   qayta ketmaydi. */
+function mockNotifiedGroups(def, beforeGroups) {
+  const seen = {};
+  mockGroupIds({ groupIds: beforeGroups || [] }).forEach(function (id) { seen[id] = 1; });
+  const raw = def && Array.isArray(def.notifyGroupIds) ? def.notifyGroupIds : [];
+  raw.forEach(function (g) { const id = String(g == null ? '' : g); if (id) seen[id] = 1; });
+  return seen;
+}
+function mockPendingNotifyGroups(def, beforeGroups) {
+  const seen = mockNotifiedGroups(def, beforeGroups);
+  return mockGroupIds(def).filter(function (id) { return !seen[id]; });
+}
+function mockMarkGroupsNotified(def, groupIds) {
+  if (!def || !groupIds || !groupIds.length) return;
+  const list = (Array.isArray(def.notifyGroupIds) ? def.notifyGroupIds : []).map(String);
+  mockGroupIds({ groupIds: groupIds }).forEach(function (id) {
+    if (list.indexOf(id) < 0) list.push(id);
+  });
+  def.notifyGroupIds = list;
+}
 function mockAllQuestions(def) {
   if (!def) return [];
   const out = [];
@@ -13922,13 +13946,9 @@ function mockBuilderSave() {
   if (!valid) { toast(t('Kamida bitta savol va javob kiriting'), 'error'); return; }
   const prevDef = mockDefById(def.id);
   const beforeGroups = prevDef ? mockGroupIds(prevDef) : [];
+  /* Faqat YANGI qo'shilgan guruhlar — eski guruhlarga takror xabar ketmaydi */
+  const addedGroups = mockPendingNotifyGroups(def, beforeGroups);
   mockSaveDef(def);
-  let addedGroups = mockGroupIds(def).filter(function (id) { return beforeGroups.indexOf(id) < 0; });
-  /* Podcast: yangi yoki media/matni yangilangan bo'lsa — guruh o'quvchilariga xabar */
-  if (def.category === 'podcasts' && (!prevDef ||
-      String(prevDef.mediaUrl || '') !== def.mediaUrl || podcastScript(prevDef) !== def.script)) {
-    addedGroups = mockGroupIds(def);
-  }
   state.mockBuilder = null;
   state.mockTab = def.category;
   state.mockCatView = def.category;
@@ -13936,7 +13956,10 @@ function mockBuilderSave() {
   toast(t('Mock test saqlandi'));
   if (addedGroups.length) {
     mockNotifyGroupStudents(def, addedGroups).then(function (n) {
-      if (n) toast(t('Xabarnoma yuborildi') + ': ' + n);
+      if (!n) return;
+      mockMarkGroupsNotified(def, addedGroups);
+      mockSaveDef(def);  /* xabar berilgan guruhlarni ham saqlaymiz */
+      toast(t('Xabarnoma yuborildi') + ': ' + n);
     });
   }
 }
@@ -13989,7 +14012,8 @@ window.__mock = {
   mergeDefs: MockSync.mergeDefs,
   saveSpeakingVideo: mockSaveSpeakingVideo,
   results: mockResults,
-  pending: mockPendingCount
+  pending: mockPendingCount,
+  pendingNotify: mockPendingNotifyGroups
 };
 
 /* ==================== SUPPORT TEACHERLAR (faqat asosiy o'qituvchi) ==================== */
@@ -15467,15 +15491,19 @@ document.addEventListener('click', function (e) {
       if (!def) return;
       const beforeGroups = mockGroupIds(def);
       def.groupIds = (state.mockAssignDraft || []).slice();
+      /* Faqat YANGI qo'shilgan guruhlar — eski guruhlarga takror xabar ketmaydi */
+      const addedGroups = mockPendingNotifyGroups(def, beforeGroups);
       mockSaveDef(def);
-      const addedGroups = mockGroupIds(def).filter(function (id) { return beforeGroups.indexOf(id) < 0; });
       state.mockAssignId = '';
       state.mockAssignDraft = [];
       render();
       toast(t('Guruhlar saqlandi'));
       if (addedGroups.length) {
         mockNotifyGroupStudents(def, addedGroups).then(function (n) {
-          if (n) toast(t('Xabarnoma yuborildi') + ': ' + n);
+          if (!n) return;
+          mockMarkGroupsNotified(def, addedGroups);
+          mockSaveDef(def);  /* xabar berilgan guruhlarni ham saqlaymiz */
+          toast(t('Xabarnoma yuborildi') + ': ' + n);
         });
       }
     },
