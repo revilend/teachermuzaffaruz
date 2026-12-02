@@ -12638,7 +12638,7 @@ function mockQCardHTML(q, num, run) {
   const sel = run.answers ? run.answers[q.id] : null;
   const written = mockIsWritten(q);
   return `<div class="card mock-q" data-mq="${esc(q.id)}">
-    <div class="mock-q-head"><span class="mock-q-num">${num}</span><span>${esc(q.text || '')}</span>${mockCefrPill(q.cefr)}</div>
+    <div class="mock-q-head"><span class="mock-q-num">${num}</span><span>${esc(q.text || '')}</span></div>
     ${written
       ? `<div class="mock-written-ans">
         <input type="text" class="input mock-ans-input" data-mock-ans="${esc(q.id)}" value="${esc(sel == null ? '' : sel)}" placeholder="${esc(t('Javobingizni yozing'))}" autocomplete="off" autocapitalize="off" spellcheck="false" />
@@ -12664,7 +12664,7 @@ function mockRunnerHTML() {
   return `${mockRunHeadHTML(c, answered + '/' + qs.length)}
   ${sections.map(function (sec) {
     return `${(sec.title || sec.passage || sec.instruction || sec.audioUrl || sec.imageUrl) ? `<div class="card mock-passage">
-      ${sec.title ? `<div class="mock-passage-title">${ico(c.icon, 14)} ${esc(sec.title)}${mockCefrPill(sec.cefr)}</div>` : ''}
+      ${sec.title ? `<div class="mock-passage-title">${ico(c.icon, 14)} ${esc(sec.title)}</div>` : ''}
       ${sec.passage ? `<p>${esc(sec.passage)}</p>` : ''}
       ${sec.instruction ? `<div class="mock-hint">${ico('alert', 13)} <span>${esc(sec.instruction)}</span></div>` : ''}
       ${sec.audioUrl ? `<div class="mock-listen-lock">
