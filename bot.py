@@ -1160,11 +1160,14 @@ async def homework_watcher():
 #      (maktab ham, repetitorlik ham)
 #   2) To'lov eslatmasi — har Juma 00:00 da, faqat repetitorlik
 #      guruhlaridagi qarzdorlarga
+#   3) Bajarilmagan vazifalar eslatmasi — har kuni 08:00 da, faqat
+#      repetitorlik guruhlaridagi o'quvchilarga (mock + speaking qarzi)
 # ============================================================
 REMINDER_TZ = timezone(timedelta(hours=5))   # Asia/Tashkent
 HW_REMINDER_HOUR = 19                        # muddatdan 1 kun oldin
 PAY_REMINDER_WEEKDAY = 4                     # Juma (dushanba = 0)
 PAY_REMINDER_HOUR = 0                        # 00:00
+MOCK_DEBT_REMINDER_HOUR = 8                   # har kuni 08:00
 REMINDER_TICK_SECONDS = 20
 
 # Shu jarayonda yuborilgan/belgilangan eslatma kalitlari (takror so'rov bo'lmasin)
@@ -1186,6 +1189,10 @@ PAY_REMINDER_TEXT = (
     "<b>Qarzingiz:</b> {debt} so'm\n"
     "<b>Iltimos, to'lovni amalga oshiring. Rahmat!</b>"
 )
+
+MOCK_DEBT_REMINDER_TITLE = "📌 <b>Bajarilmagan vazifalar eslatmasi</b>"
+MOCK_DEBT_REMINDER_FOOTER = "<b>Berilgan vazifalarni o'z vaqtida topshirishni unutmang!</b>"
+MOCK_DEBT_REMINDER_MAX_ITEMS = 12   # bo'limdagi mavzular soni (xabar 4096 belgidan oshmasin)
 
 
 def reminder_now() -> datetime:
@@ -1342,13 +1349,161 @@ async def payment_reminder_tick(now: datetime = None) -> int:
     return sent
 
 
+def _mock_assignment_defs(rows) -> list:
+    """mock_tests qatorlaridan faqat tirik (o'chirilmagan) mock ta'riflari."""
+    out = []
+    for r in rows or []:
+        payload = r.get("payload") if isinstance(r.get("payload"), dict) else {}
+        if payload.get("deleted") is True:
+            continue
+        # Eski o'rnatishlarda bu jadvalda natijalar ham saqlanardi — ularni o'tkazib yuboramiz
+        if payload.get("kind") and payload.get("kind") != "mock":
+            continue
+        groups = [g for g in (_group_db_id(x) for x in _id_list(r.get("group_ids"))) if g is not None]
+        if not groups:
+            continue
+        cat_key = str(r.get("category") or payload.get("category") or "").strip().lower()
+        title = str(r.get("title") or payload.get("title") or "").strip()
+        out.append({
+            "id": str(r.get("id")),
+            "title": title or MOCK_CATEGORY_LABELS.get(cat_key, cat_key.title() or "Mock"),
+            "category": cat_key,
+            "groups": groups,
+        })
+    return out
+
+
+def _mock_attempt_keys(rows) -> set:
+    """Bajarilgan mocklar: {(student_id, sid, mock_id)} ko'rinishida."""
+    done = set()
+    for r in rows or []:
+        payload = r.get("payload") if isinstance(r.get("payload"), dict) else {}
+        if payload.get("kind") == "mock":
+            continue
+        mock_id = str(payload.get("mockId") or "").strip()
+        if not mock_id:
+            continue
+        sid = str(payload.get("sid") or r.get("sid") or "").strip()
+        done.add((mock_id, sid, r.get("student_id")))
+    return done
+
+
+def _mock_attempt_done(done: set, student_id, mock_id: str) -> bool:
+    """O'quvchi shu mockni topshirganmi (student_id ustuni yoki sid orqali)."""
+    sid = f"s{student_id}"
+    return ((mock_id, sid, student_id) in done
+            or (mock_id, sid, None) in done
+            or (mock_id, "", student_id) in done)
+
+
+def mock_debt_reminder_text(name: str, sections: dict) -> str:
+    """Kunlik eslatma matni: bo'lim nomlari qalin, bajarilganlar kirmaydi."""
+    order = list(MOCK_CATEGORY_LABELS.keys())
+    keys = [k for k in order if sections.get(k)]
+    keys += [k for k in sections if k not in order and sections.get(k)]
+    blocks = []
+    for key in keys:
+        label = MOCK_CATEGORY_LABELS.get(key, key.title() or "Mock")
+        items = sections[key]
+        shown = items[:MOCK_DEBT_REMINDER_MAX_ITEMS]
+        lines = "\n".join(f"• {html.escape(str(x))}" for x in shown)
+        rest = len(items) - len(shown)
+        if rest > 0:
+            lines += f"\n• … yana {rest} ta"
+        blocks.append(f"<b>{html.escape(label)}</b>\n{lines}")
+    return (
+        f"{MOCK_DEBT_REMINDER_TITLE}\n\n"
+        f"Salom, <b>{html.escape(str(name or '—'))}</b>!\n\n"
+        + "\n\n".join(blocks)
+        + f"\n\n{MOCK_DEBT_REMINDER_FOOTER}"
+    )
+
+
+async def mock_debt_reminder_tick(now: datetime = None) -> int:
+    """Har kuni 08:00 da repetitorlik o'quvchilariga bajarilmagan ishlar ro'yxati.
+
+    Faqat bajarilmagan bo'limlar kiritiladi: guruhga biriktirilgan mock
+    testlar (bo'limlar bo'yicha, mavzu nomi bilan) va speaking qarzi.
+    """
+    now = now or reminder_now()
+    if now.hour != MOCK_DEBT_REMINDER_HOUR:
+        return 0
+    day_key = now.date().isoformat()
+    try:
+        groups = (supabase.table("groups")
+                  .select("id, name, group_type").execute().data or [])
+        students = (supabase.table("students")
+                    .select("id, name, group_id, telegram_chat_id, speaking_debt")
+                    .execute().data or [])
+        tests = (supabase.table("mock_tests")
+                 .select("id, title, category, group_ids, payload").execute().data or [])
+        attempts = (supabase.table("mock_attempts")
+                    .select("id, student_id, sid, category, payload").execute().data or [])
+    except Exception as e:
+        msg = str(e)
+        if "PGRST205" in msg or "does not exist" in msg:
+            logging.warning("mock debt reminder: jadvallar topilmadi")
+            return 0
+        logging.warning(f"mock_debt_reminder_tick: {e}")
+        return 0
+
+    tutoring = {g.get("id") for g in groups if _is_tutoring_group(g)}
+    defs = _mock_assignment_defs(tests)
+    done = _mock_attempt_keys(attempts)
+
+    sent = 0
+    for st in students:
+        group_id = st.get("group_id")
+        if group_id not in tutoring:
+            continue
+        chat_id = st.get("telegram_chat_id")
+        if not chat_id:
+            continue
+        key = f"mockdebt_{st.get('id')}_{day_key}"
+        if _reminder_seen(key):
+            continue
+
+        sections: dict = {}
+        speaking_debt = 0
+        try:
+            speaking_debt = int(float(st.get("speaking_debt") or 0))
+        except (TypeError, ValueError):
+            speaking_debt = 0
+        if speaking_debt > 0:
+            sections.setdefault("speaking", []).append(f"Qarz: {speaking_debt} ta topshiriq")
+
+        for d in defs:
+            if group_id not in d["groups"]:
+                continue
+            if _mock_attempt_done(done, st.get("id"), d["id"]):
+                continue
+            sections.setdefault(d["category"], [])
+            if d["title"] not in sections[d["category"]]:
+                sections[d["category"]].append(d["title"])
+
+        if not sections:
+            continue
+        text = mock_debt_reminder_text(st.get("name"), sections)
+        try:
+            await bot.send_message(int(chat_id), text=text, parse_mode="HTML",
+                                   disable_notification=False)
+            sent += 1
+            _reminder_mark(key)
+        except Exception as e:
+            logging.warning(f"mock debt reminder {st.get('id')} -> {chat_id}: {e}")
+    if sent:
+        logging.info(f"bajarilmagan vazifalar eslatmasi: {sent} ta o'quvchiga yuborildi")
+    return sent
+
+
 async def reminders_watcher():
-    """Uyga vazifa (19:00, 1 kun oldin) va to'lov (Juma 00:00) eslatmalari."""
+    """Uyga vazifa (19:00), to'lov (Juma 00:00) va kunlik mock/speaking (08:00)."""
     await asyncio.sleep(8)
     while True:
         try:
             await hw_reminder_tick()
             await payment_reminder_tick()
+            await mock_debt_reminder_tick()
         except Exception as e:
             logging.warning(f"reminders watcher: {e}")
         await asyncio.sleep(REMINDER_TICK_SECONDS)
