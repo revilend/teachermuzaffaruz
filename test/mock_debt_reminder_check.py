@@ -137,6 +137,16 @@ def reset_rows():
              "payload": {"kind": "mock", "category": "listening", "title": "Listening Test 1"}},
             {"id": "m4", "title": "Writing Task", "category": "writing", "group_ids": ["g1"],
              "payload": {"kind": "mock", "category": "writing", "title": "Writing Task"}},
+            {"id": "m5", "title": "Grammar Tenses", "category": "grammar", "group_ids": ["g1"],
+             "payload": {"kind": "mock", "category": "grammar", "title": "Grammar Tenses"}},
+            {"id": "m6", "title": "Vocabulary Unit 1", "category": "vocabulary", "group_ids": ["g1"],
+             "payload": {"kind": "mock", "category": "vocabulary", "title": "Vocabulary Unit 1"}},
+            {"id": "m7", "title": "Podcast 1", "category": "podcasts", "group_ids": ["g1"],
+             "payload": {"kind": "mock", "category": "podcasts", "title": "Podcast 1"}},
+            # group_ids ustuni bo'sh, guruh faqat payload'da (eski yozuvlar)
+            {"id": "m8", "title": "Payload guruh mock", "category": "reading", "group_ids": None,
+             "payload": {"kind": "mock", "category": "reading", "title": "Payload guruh mock",
+                         "groupIds": ["g1"]}},
             {"id": "m_del", "title": "O'chirilgan mock", "category": "reading", "group_ids": ["g1"],
              "payload": {"kind": "mock", "deleted": True}},
             {"id": "m_school", "title": "School mock", "category": "reading", "group_ids": ["g2"],
@@ -155,6 +165,14 @@ def reset_rows():
              "payload": {"mockId": "m3", "sid": "s2"}},
             {"id": "a5", "student_id": 2, "sid": "s2", "category": "writing",
              "payload": {"mockId": "m4", "sid": "s2"}},
+            {"id": "a6", "student_id": 2, "sid": "s2", "category": "grammar",
+             "payload": {"mockId": "m5", "sid": "s2"}},
+            {"id": "a7", "student_id": 2, "sid": "s2", "category": "vocabulary",
+             "payload": {"mockId": "m6", "sid": "s2"}},
+            {"id": "a8", "student_id": 2, "sid": "s2", "category": "podcasts",
+             "payload": {"mockId": "m7", "sid": "s2"}},
+            {"id": "a9", "student_id": 2, "sid": "s2", "category": "reading",
+             "payload": {"mockId": "m8", "sid": "s2"}},
         ],
         "bot_settings": [],
     })
@@ -185,6 +203,15 @@ async def main():
     check("<b>Reading</b>" in txt and "<b>Listening</b>" in txt and
           "<b>Writing</b>" in txt and "<b>Speaking</b>" in txt,
           "mock qarz eslatma: bo'lim nomlari QALIN yozilgan")
+    check("<b>Grammar</b>" in txt and "<b>Vocabulary</b>" in txt and "<b>Podcasts</b>" in txt,
+          "mock qarz eslatma: Grammar, Vocabulary va Podcasts ham qo'shiladi")
+    check("Grammar Tenses" in txt and "Vocabulary Unit 1" in txt and "Podcast 1" in txt,
+          "mock qarz eslatma: grammar/vocabulary/podcast mavzulari ko'rsatilgan")
+    check("Payload guruh mock" in txt,
+          "mock qarz eslatma: guruh faqat payload.groupIds'da bo'lsa ham topiladi")
+    check("Salom," not in txt and
+          "Hurmatli <b>Jasur Karimov</b>, quyidagi topshiriqlarni hali bajarmadingiz:" in txt,
+          "mock qarz eslatma: murojaat 'Hurmatli (ism, familiya), quyidagi ...' ko'rinishida")
     check("Reading Practice 2" in txt and "Listening Test 1" in txt and "Writing Task" in txt,
           "mock qarz eslatma: bajarilmagan mavzular ko'rsatilgan")
     check("Reading Practice 1" not in txt,
@@ -194,8 +221,17 @@ async def main():
     check("Qarz: 2 ta topshiriq" in txt,
           "mock qarz eslatma: speaking qarzi ko'rsatilgan")
     check(txt.index("<b>Reading</b>") < txt.index("<b>Listening</b>") <
-          txt.index("<b>Writing</b>") < txt.index("<b>Speaking</b>"),
-          "mock qarz eslatma: Reading → Listening → Writing → Speaking tartibida")
+          txt.index("<b>Writing</b>") < txt.index("<b>Speaking</b>") <
+          txt.index("<b>Grammar</b>") < txt.index("<b>Vocabulary</b>") <
+          txt.index("<b>Podcasts</b>"),
+          "mock qarz eslatma: Reading → Listening → Writing → Speaking → Grammar → Vocabulary → Podcasts tartibida")
+    # Bajarilmagan ishi yo'q bo'lim matnga umuman kirmaydi
+    only_read = B.mock_debt_reminder_text("Test O'quvchi", {"reading": ["Faqat Reading mavzusi"]})
+    check("<b>Reading</b>" in only_read and "<b>Listening</b>" not in only_read and
+          "<b>Grammar</b>" not in only_read and "<b>Speaking</b>" not in only_read,
+          "mock qarz eslatma: bajarilmagan ishi yo'q bo'lim matnga kiritilmaydi")
+    check(B.mock_debt_reminder_text("Test", {}) == "",
+          "mock qarz eslatma: bo'sh ro'yxatda matn yasalmaydi")
     check(txt.rstrip().endswith("<b>Berilgan vazifalarni o'z vaqtida topshirishni unutmang!</b>"),
           "mock qarz eslatma: oxirida 'o'z vaqtida topshirishni unutmang!' yozuvi")
     check(all(s.get("reply_markup") is None for s in msgs),

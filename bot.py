@@ -1359,7 +1359,11 @@ def _mock_assignment_defs(rows) -> list:
         # Eski o'rnatishlarda bu jadvalda natijalar ham saqlanardi — ularni o'tkazib yuboramiz
         if payload.get("kind") and payload.get("kind") != "mock":
             continue
-        groups = [g for g in (_group_db_id(x) for x in _id_list(r.get("group_ids"))) if g is not None]
+        # Eski yozuvlarda group_ids ustuni bo'sh bo'lishi mumkin — payload'dan olamiz
+        raw_groups = r.get("group_ids")
+        if not _id_list(raw_groups):
+            raw_groups = payload.get("groupIds")
+        groups = [g for g in (_group_db_id(x) for x in _id_list(raw_groups)) if g is not None]
         if not groups:
             continue
         cat_key = str(r.get("category") or payload.get("category") or "").strip().lower()
@@ -1403,17 +1407,20 @@ def mock_debt_reminder_text(name: str, sections: dict) -> str:
     keys += [k for k in sections if k not in order and sections.get(k)]
     blocks = []
     for key in keys:
-        label = MOCK_CATEGORY_LABELS.get(key, key.title() or "Mock")
-        items = sections[key]
+        label = MOCK_CATEGORY_LABELS.get(key) or key.title() or "Mock"
+        items = [x for x in sections[key] if str(x).strip()]
         shown = items[:MOCK_DEBT_REMINDER_MAX_ITEMS]
         lines = "\n".join(f"• {html.escape(str(x))}" for x in shown)
         rest = len(items) - len(shown)
         if rest > 0:
             lines += f"\n• … yana {rest} ta"
         blocks.append(f"<b>{html.escape(label)}</b>\n{lines}")
+    if not blocks:
+        return ""
     return (
         f"{MOCK_DEBT_REMINDER_TITLE}\n\n"
-        f"Salom, <b>{html.escape(str(name or '—'))}</b>!\n\n"
+        f"Hurmatli <b>{html.escape(str(name or '—'))}</b>, "
+        f"quyidagi topshiriqlarni hali bajarmadingiz:\n\n"
         + "\n\n".join(blocks)
         + f"\n\n{MOCK_DEBT_REMINDER_FOOTER}"
     )
@@ -1477,13 +1484,16 @@ async def mock_debt_reminder_tick(now: datetime = None) -> int:
                 continue
             if _mock_attempt_done(done, st.get("id"), d["id"]):
                 continue
-            sections.setdefault(d["category"], [])
-            if d["title"] not in sections[d["category"]]:
-                sections[d["category"]].append(d["title"])
+            cat = d["category"] or "mock"
+            sections.setdefault(cat, [])
+            if d["title"] not in sections[cat]:
+                sections[cat].append(d["title"])
 
         if not sections:
             continue
         text = mock_debt_reminder_text(st.get("name"), sections)
+        if not text:
+            continue
         try:
             await bot.send_message(int(chat_id), text=text, parse_mode="HTML",
                                    disable_notification=False)
