@@ -3328,6 +3328,74 @@ html[data-theme="dark"] .mock-tab.is-active { color: #fff; }
   word-break: break-word;
 }
 html[data-theme="dark"] .mock-file-btn { background: rgba(129, 140, 248, 0.14); }
+
+/* Writing: teskari sanoq va so'z soni */
+.mock-write-clock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0 2px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(79, 70, 229, 0.1);
+  border: 1px solid rgba(79, 70, 229, 0.22);
+}
+.mock-write-clock-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.mock-write-clock-val {
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+.mock-write-clock-val.is-low { color: #be123c; }
+.mock-written-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  color: var(--muted, #64748b);
+}
+.mock-written-note b { color: var(--text, #0f172a); font-weight: 800; }
+.mock-written-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.mock-written-part {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(79, 70, 229, 0.1);
+  color: var(--accent);
+  font-weight: 600;
+}
+.mock-written-part b { font-weight: 800; }
+html[data-theme="dark"] .mock-written-part { background: rgba(129, 140, 248, 0.16); color: #c7d2fe; }
+.mock-write-limit, .mock-timeup-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0;
+}
+.mock-timeup-note.is-locked { color: #e11d48; font-weight: 700; }
+.mock-ta.is-locked { opacity: 0.7; cursor: not-allowed; }
+.mock-start-btn.is-done { background: rgba(148, 163, 184, 0.25); color: var(--muted, #64748b); box-shadow: none; cursor: default; }
+html[data-theme="dark"] .mock-write-clock { background: rgba(129, 140, 248, 0.16); border-color: rgba(129, 140, 248, 0.32); }
+html[data-theme="dark"] .mock-written-note b { color: #e2e8f0; }
 .mock-builder-img { max-width: 220px; margin: 0; }
 .mock-audio { display: block; width: 100%; max-width: 320px; margin-top: 8px; }
 .mock-listen-img { max-width: 320px; }

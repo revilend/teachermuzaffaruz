@@ -1431,6 +1431,63 @@ check(Number(q('#mock-word-count').textContent) === mockEssay.trim().split(/\s+/
   'mock writing: so‘z hisoblagichi ishlaydi');
 clickAct('mock-submit');
 check(text().includes('Baholanmoqda'), 'mock writing: yuborilgach ustoz tekshiruvi kutilmoqda');
+const essayWords = mockEssay.trim().split(/\s+/).length;
+const writeSaved = JSON.parse(win.localStorage.getItem('et_mock_results'))
+  .filter(a => a.category === 'writing').pop();
+check(!!writeSaved && writeSaved.words === essayWords && !('aiCheck' in writeSaved),
+  'mock writing: yuborilganda o‘quvchi ishlatgan so‘zlar soni saqlanadi (AI tekshiruvi yo‘q)');
+check(!!q('.mock-written-note') && text().includes('Ishlatilgan so‘zlar') &&
+      q('.mock-written-note').textContent.includes(String(essayWords)),
+  'mock writing: natijada ishlatilgan so‘zlar soni ko‘rsatiladi');
+
+/* Yuborilgan writing qayta ochilmaydi (tahrirlab bo‘lmaydi) */
+clickAct('mock-home');
+check(!q('[data-act="mock-start"][data-id="md_write"]') && !!q('.mock-start-btn.is-done') &&
+      text().includes('Yuborilgan'),
+  'mock writing: yuborilgan topshiriqda “Boshlash” o‘rniga “Yuborilgan” (qayta tahrir yo‘q)');
+
+/* Ustoz vaqt belgilaydi: “Boshlash”dan keyin teskari sanoq va vaqt tugashi */
+win.__mock.saveDef({
+  id: 'md_write_timed', title: 'Timed Writing', category: 'writing', groupIds: ['g2'],
+  writeMinutes: 30,
+  tasks: [
+    { id: 'wtt1', title: 'Task 1', prompt: 'Write about your city.' },
+    { id: 'wtt2', title: 'Task 2', prompt: 'Write about your school.' }
+  ]
+}, true);
+click('[data-act="mock-cat-back"]');
+click('[data-act="mock-cat-open"][data-cat="writing"]');
+check(text().includes('30 min') || text().includes('30 daqiqa'),
+  'mock writing: ustoz belgilagan vaqt topshiriq kartasida ko‘rinadi');
+click('[data-act="mock-start"][data-id="md_write_timed"]');
+check((q('#mock-timer') || {}).textContent === '30:00',
+  'mock writing: “Boshlash”dan so‘ng teskari sanoq boshlanadi (30:00)');
+check(!!q('.mock-write-clock') && (q('[data-mock-clock]') || {}).textContent === '30:00' &&
+      text().includes('Qolgan vaqt'),
+  'mock writing: o‘quvchi qolgan vaqtni katta sanoq sifatida ko‘radi');
+check(!!q('.mock-write-limit'), 'mock writing: vaqt tugagach bloklanish haqida ogohlantirish bor');
+setVal('#mock-writing', 'My city is big and noisy. I like the old park near my house.');
+setVal('#mock-writing-wtt2', 'My school is small but very friendly. Teachers help us every day.');
+check(Number(q('#mock-word-count').textContent) === 14 &&
+      Number(q('#mock-word-count-wtt2').textContent) === 12,
+  'mock writing: har bir task yonida o‘z so‘z hisoblagichi ishlaydi');
+win.__mock.timeUp();
+const timedSaved = JSON.parse(win.localStorage.getItem('et_mock_results'))
+  .filter(a => a.mockId === 'md_write_timed').pop();
+check(!!timedSaved && timedSaved.timedOut === true && String(timedSaved.text || '').length > 0,
+  'mock writing: vaqt tugagach yozish bloklanadi va javob avtomatik saqlanadi');
+check(!!timedSaved && timedSaved.words === 26 && Array.isArray(timedSaved.taskWords) &&
+      timedSaved.taskWords.length === 2 && timedSaved.taskWords[0].words === 14 &&
+      timedSaved.taskWords[1].words === 12,
+  'mock writing: yuborilganda har bir task so‘zlari alohida hisoblanib saqlanadi');
+check(text().includes('Vaqt tugashi bilan yuborilgan') && !!q('.mock-written-note'),
+  'mock writing: vaqt tugab yuborilgani va ishlatilgan so‘zlar soni ko‘rsatiladi');
+
+const timedParts = qa('.mock-written-parts .mock-written-part');
+check(timedParts.length === 2 && timedParts[0].textContent.includes('14') &&
+      timedParts[1].textContent.includes('12'),
+  'mock writing: natijada har bir task so‘z soni alohida ko‘rinadi');
+
 
 /* Vocabulary — avtomatik baholash */
 clickAct('mock-home');
@@ -1975,12 +2032,17 @@ check(!!q('.mock-file-btn input[type="file"][data-mb-file="tasks.0.fileUrl"]'),
 setVal('[data-mb="title"]', 'Writing Tasks Test');
 setVal('[data-mb="tasks.0.prompt"]', 'Describe your favourite place.');
 setVal('[data-mb="tasks.1.prompt"]', 'Write about your daily routine.');
+check(!!q('[data-mb="writeMinutes"]'),
+  'mock builder writing: o‘qituvchi yozish vaqtini (daqiqa) belgilay oladi');
+setVal('[data-mb="writeMinutes"]', '15');
 clickAct('mock-save');
 const wTasksDef = (JSON.parse(win.localStorage.getItem('et_mock_defs')) || [])
   .filter(d => d.title === 'Writing Tasks Test')[0];
 check(!!wTasksDef && wTasksDef.tasks.length === 2 &&
       wTasksDef.tasks[1].prompt === 'Write about your daily routine.',
   'mock builder writing: ikkita topshiriq alohida saqlandi');
+check(!!wTasksDef && wTasksDef.writeMinutes === 15,
+  'mock builder writing: vaqt chegarasi (15 daqiqa) mock bilan saqlanadi');
 
 /* Natijani o‘chirish (Results bo‘limidagi kartalarda) */
 click('[data-act="mock-cat-back"]');
@@ -2022,6 +2084,9 @@ click('[data-act="mock-res-open"][data-cat="writing"]');
 click('[data-act="mock-student-open"][data-id="' + writingAttempt.id + '"]');
 check(!!q('.mock-detail') && !!q('.mock-detail .mock-ta'),
   'mock ustoz: Writing tafsilotida tahrirlanadigan matn bor');
+check(!!q('.mock-detail .mock-written-note') && !!q('.mock-detail .mock-written') &&
+      text().includes('Ishlatilgan so‘zlar'),
+  'mock ustoz: o‘quvchi inshosi va ishlatilgan so‘zlar soni ko‘rinadi');
 const mwId = writingAttempt.id;
 setVal('#mock-t-text-' + mwId, 'Teacher edited version of the essay.');
 setVal('#mock-t-feedback-' + mwId, 'Good ideas — add one more example.');
@@ -2031,6 +2096,21 @@ const mwSaved = JSON.parse(win.localStorage.getItem('et_mock_results')).filter(a
 check(mwSaved.teacherText === 'Teacher edited version of the essay.' &&
       mwSaved.feedback === 'Good ideas — add one more example.' && mwSaved.teacherGrade === '8',
   'mock ustoz: tahrir + izoh + erkin baho (teacher_grade) saqlandi');
+clickAct('mock-student-back');
+/* Vaqti tugab yuborilgan urinish ham ustozda baholanadi (nav badge tozalanadi) */
+const timedAttempt = (JSON.parse(win.localStorage.getItem('et_mock_results')) || [])
+  .filter(a => a.mockId === 'md_write_timed').pop();
+check(!!timedAttempt && timedAttempt.timedOut === true && Number(timedAttempt.words) > 0,
+  'mock ustoz: vaqt tugab yuborilgan writing ustozga yetib kelgan');
+click('[data-act="mock-student-open"][data-id="' + timedAttempt.id + '"]');
+check(!!q('.mock-detail .mock-written-note') && text().includes('Vaqt tugashi bilan yuborilgan'),
+  'mock ustoz: vaqt tugashi belgisi va so‘zlar soni tafsilotda ko‘rinadi');
+const teacherParts = qa('.mock-detail .mock-written-part');
+check(teacherParts.length === 2 && teacherParts[0].textContent.includes('14') &&
+      teacherParts[1].textContent.includes('12'),
+  'mock ustoz: tafsilotda har bir task so‘z soni alohida ko‘rinadi');
+setVal('#mock-t-grade-' + timedAttempt.id, '7');
+click('[data-act="mock-save-grade"][data-id="' + timedAttempt.id + '"]');
 clickAct('mock-student-back');
 
 /* Speaking: videolar va baho tafsilot oynasida */

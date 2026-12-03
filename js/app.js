@@ -4440,6 +4440,24 @@ Object.assign(I18N_EN, {
   'Add Task': 'Add Task',
   'Task qo‘shish': 'Add task',
   'Fayl tanlash': 'Choose file',
+  'Yozish vaqti (daqiqa)': 'Writing time (minutes)',
+  'O‘quvchi «Boshlash»ni bosgach teskari sanoq boshlanadi. 0 — vaqt cheklanmagan.':
+    'The countdown starts when the student presses Start. 0 — no time limit.',
+  'Yozish vaqti': 'Writing time',
+  'daqiqa': 'min',
+  'Vaqt tugagach yozish bloklanadi va javob ustozga avtomatik yuboriladi':
+    'When time runs out, writing is locked and the answer is sent to the teacher automatically',
+  'Vaqt tugadi — yozish bloklandi': 'Time is up — writing is locked',
+  'Vaqt tugadi — yozish bloklandi va javob ustozga yuborildi':
+    'Time is up — writing is locked and your answer was sent to the teacher',
+  'Vaqt tugadi — javob ustozga yuborildi': 'Time is up — your answer was sent to the teacher',
+  '1 daqiqa qoldi — yozishni yakunlang': '1 minute left — finish your writing',
+  'Bu writing topshirig‘i allaqachon yuborilgan — qayta tahrirlab bo‘lmaydi':
+    'This writing task has already been submitted — it can no longer be edited',
+  'Yuborilgan': 'Submitted',
+  'Qolgan vaqt': 'Time left',
+  'Ishlatilgan so‘zlar': 'Words used',
+  'Vaqt tugashi bilan yuborilgan': 'Sent when time ran out',
   'Audio (R2)': 'Audio (R2)',
   'Fayl tanlanmagan': 'No file selected',
   'Shart (ixtiyoriy)': 'Instruction (optional)',
@@ -12143,6 +12161,7 @@ function mockNormalizeDef(def) {
     out.instruction = String(out.instruction || '').trim();
     out.questions = [];
   } else if (cat === 'writing') {
+    out.writeMinutes = Math.max(0, Math.round(Number(out.writeMinutes) || 0));
     out.prompt = String(out.prompt || '').trim();
     out.instruction = String(out.instruction || '').trim();
     out.fileUrl = String(out.fileUrl || '').trim();
@@ -12589,9 +12608,12 @@ function mockStudentDefHTML(def) {
   const last = mockLastForDef(def);
   const total = mockDefQuestionCount(def);
   const groups = mockGroupIds(def).map(groupById).filter(function (g) { return !!g; });
+  const writeMin = c.kind === 'write' ? Math.max(0, Math.round(Number(def.writeMinutes) || 0)) : 0;
   const meta = c.kind === 'podcast'
     ? t('Podcast') + ' · ' + mockWordCount(podcastScript(def)) + ' ' + t('so‘z')
-    : (c.kind === 'write' ? t('Yozma topshiriq') : (total + ' ' + t('savol')));
+    : (c.kind === 'write'
+      ? t('Yozma topshiriq') + (writeMin ? ' · ' + writeMin + ' ' + t('daqiqa') : '')
+      : (total + ' ' + t('savol')));
   const stateCls = last
     ? (String(last.teacherGrade || '').trim() || c.kind === 'mcq' || c.kind === 'podcast' ? 'is-done' : 'is-wait')
     : 'is-new';
@@ -12607,9 +12629,13 @@ function mockStudentDefHTML(def) {
       </div>
       <div class="mock-cat-state ${stateCls}">${esc(last ? mockAttemptSummary(last) : t('Boshlanmagan'))}</div>
     </div>
-    <button type="button" class="btn mock-start-btn" data-act="mock-start" data-id="${esc(def.id)}">
-      ${ico('arrowRight', 14)} ${t('Boshlash')}
-    </button>
+    ${c.kind === 'write' && last
+      ? `<button type="button" class="btn mock-start-btn is-done" disabled>
+          ${ico('checkCircle', 14)} ${t('Yuborilgan')}
+        </button>`
+      : `<button type="button" class="btn mock-start-btn" data-act="mock-start" data-id="${esc(def.id)}">
+          ${ico('arrowRight', 14)} ${t('Boshlash')}
+        </button>`}
   </div>`;
 }
 function mockStudentCatHTML(key) {
@@ -12735,9 +12761,19 @@ function mockRunnerHTML() {
 }
 function mockWritingRunnerHTML(def) {
   const c = mockCat('writing');
+  const run = state.mockRun;
   const tasks = mockWriteTasks(def);
-  const texts = (state.mockRun && state.mockRun.texts) || {};
-  return `${mockRunHeadHTML(c)}
+  const texts = (run && run.texts) || {};
+  const limit = Math.max(0, Math.round(Number(def.writeMinutes) || 0));
+  const locked = !!(run && run.locked);
+  const left = run ? mockTimerLeft(run) : 0;
+  return `${mockRunHeadHTML(c, limit ? t('Yozish vaqti') + ': ' + limit + ' ' + t('daqiqa') : '')}
+  ${limit ? `<div class="mock-write-clock">
+    <span class="mock-write-clock-label">${ico('clock', 14)} ${t('Qolgan vaqt')}</span>
+    <b class="mock-write-clock-val${left <= 300 ? ' is-low' : ''}" data-mock-clock>${mockFmtClock(left)}</b>
+  </div>
+  <div class="mock-hint mock-write-limit">${ico('clock', 13)} <span>${t('Vaqt tugagach yozish bloklanadi va javob ustozga avtomatik yuboriladi')}</span></div>` : ''}
+  ${locked ? `<div class="mock-hint mock-timeup-note is-locked">${ico('alert', 13)} <span>${t('Vaqt tugadi — yozish bloklandi')}</span></div>` : ''}
   ${tasks.map(function (tk, i) {
     const tid = String(tk.id || ('wt' + i));
     const val = texts[tid] == null ? '' : texts[tid];
@@ -12750,7 +12786,7 @@ function mockWritingRunnerHTML(def) {
         ${tk.fileUrl ? `<a class="btn btn-xs ghost mock-file-link" href="${esc(tk.fileUrl)}" target="_blank" rel="noopener">${ico('paperclip', 14)} ${esc(tk.fileName || t('Biriktirilgan fayl'))}</a>` : ''}
       </div>
       <div class="card">
-        <textarea class="input mock-ta" id="${i === 0 ? 'mock-writing' : 'mock-writing-' + esc(tid)}" data-mock-write="${esc(tid)}" rows="8" placeholder="${esc(t('Javobingizni shu yerga yozing...'))}">${esc(val)}</textarea>
+        <textarea class="input mock-ta${locked ? ' is-locked' : ''}" id="${i === 0 ? 'mock-writing' : 'mock-writing-' + esc(tid)}" data-mock-write="${esc(tid)}" rows="8"${locked ? ' readonly' : ''} placeholder="${esc(t('Javobingizni shu yerga yozing...'))}">${esc(val)}</textarea>
         <div class="mock-wordcount"><span id="${wcId}">${mockWordCount(val)}</span> ${t('so‘z')}</div>
       </div>
     </div>`;
@@ -12762,6 +12798,7 @@ function mockWritingRunnerHTML(def) {
 function mockWordCount(v) {
   return String(v || '').trim() ? String(v || '').trim().split(/\s+/).length : 0;
 }
+
 function mockSpeakRunnerHTML() {
   const run = state.mockRun;
   const def = run.def;
@@ -12835,11 +12872,34 @@ function mockTimerTick() {
     el.textContent = mockFmtClock(left);
     el.classList.toggle('is-low', left <= 300);
   }
+  $$('[data-mock-clock]').forEach(function (node) {
+    node.textContent = mockFmtClock(left);
+    node.classList.toggle('is-low', left <= 300);
+  });
+  if (left === 60 && run.cat === 'writing') toast(t('1 daqiqa qoldi — yozishni yakunlang'));
   if (left <= 0) {
     run.deadline = 0;
     mockTimerStop();
-    if (state.mockRun === run) { toast(t('Vaqt tugadi')); mockSubmitRun(); }
+    if (state.mockRun !== run) return;
+    if (run.cat === 'writing') mockWritingTimeUp();
+    else { toast(t('Vaqt tugadi')); mockSubmitRun(); }
   }
+}
+/* Writing vaqti tugadi: ogohlantirish, maydonlarni bloklash va ustozga yuborish */
+function mockWritingTimeUp() {
+  const run = state.mockRun;
+  if (!run || run.cat !== 'writing' || run.locked) return;
+  run.locked = true;
+  run.deadline = 0;
+  mockTimerStop();
+  $$('[data-mock-write]').forEach(function (ta) {
+    ta.readOnly = true;
+    ta.classList.add('is-locked');
+  });
+  const btn = $('[data-act="mock-submit"]');
+  if (btn) btn.disabled = true;
+  toast(t('Vaqt tugadi — yozish bloklandi va javob ustozga yuborildi'), 'error');
+  mockSubmitRun({ force: true });
 }
 function mockTimerEnsure() {
   const run = state.mockRun;
@@ -12910,18 +12970,27 @@ function mockListenAutoplay() {
 function mockStart(id) {
   const def = mockDefById(id);
   if (!def) { toast(t('Mock test topilmadi'), 'error'); return; }
+  /* Writing bir marta yuboriladi — qayta tahrirlash/yuborish mumkin emas */
+  if (def.category === 'writing' && mockLastForDef(def)) {
+    toast(t('Bu writing topshirig‘i allaqachon yuborilgan — qayta tahrirlab bo‘lmaydi'), 'error');
+    return;
+  }
   mockTimerStop();
   state.mockResultId = '';
+  const writeMin = def.category === 'writing' ? Math.max(0, Math.round(Number(def.writeMinutes) || 0)) : 0;
   state.mockRun = {
     defId: def.id, def: JSON.parse(JSON.stringify(def)), cat: def.category,
     answers: {}, idx: 0, attemptId: '', startedAt: Date.now(),
     text: def.category === 'podcasts' ? String(((state.podcastDrafts || {})[def.id]) || '') : '',
-    deadline: def.category === 'reading' ? Date.now() + MOCK_READING_MS : 0
+    texts: {},
+    limitMin: writeMin, locked: false,
+    deadline: def.category === 'reading' ? Date.now() + MOCK_READING_MS
+      : (writeMin ? Date.now() + writeMin * 60000 : 0)
   };
   render();
   const el = $('#screen');
   if (el) el.scrollTop = 0;
-  if (def.category === 'reading') mockTimerEnsure();
+  if (def.category === 'reading' || writeMin) mockTimerEnsure();
   /* "Boshlash" klikining o'zida — mobil brauzerlar avtomatik ijroga ruxsat beradi */
   if (def.category === 'listening') mockListenAutoplay();
 }
@@ -12998,9 +13067,10 @@ function mockStudentMeta(st) {
     groupName: g ? g.name : ''
   };
 }
-function mockSubmitRun() {
+function mockSubmitRun(opts) {
   const run = state.mockRun;
   if (!run) return;
+  const force = !!(opts && opts.force);
   mockTimerStop();
   const st = linkedStudent();
   if (!st) { toast(t('Avval tizimga kiring'), 'error'); return; }
@@ -13035,24 +13105,32 @@ function mockSubmitRun() {
   if (c.kind === 'write') {
     const tasks = mockWriteTasks(def);
     const parts = [];
+    const taskWords = [];
     let words = 0;
     tasks.forEach(function (tk, i) {
-      const ta = document.querySelector('[data-mock-write="' + String(tk.id || ('wt' + i)) + '"]');
+      const tid = String(tk.id || ('wt' + i));
+      const ta = document.querySelector('[data-mock-write="' + tid + '"]');
       const val = String(ta ? ta.value : ((run.texts || {})[tk.id] || '')).trim();
+      const taskCount = mockWordCount(val);
+      /* Har bir task so'zlari alohida hisoblanadi */
+      taskWords.push({ id: tid, title: String(tk.title || (t('Topshiriq') + ' ' + (i + 1))), words: taskCount });
       if (!val) return;
-      words += mockWordCount(val);
+      words += taskCount;
       parts.push(tasks.length > 1 ? (tk.title || ('Task ' + (i + 1))) + ':\n' + val : val);
     });
     const text = parts.join('\n\n');
-    if (words < 10) { toast(t('Javob juda qisqa — kamida bir necha gap yozing'), 'error'); return; }
+    if (words < 10 && !force) { toast(t('Javob juda qisqa — kamida bir necha gap yozing'), 'error'); return; }
     const attempt = mockUpsert(Object.assign(base, {
-      id: mockNewId(), status: 'pending', text: text, words: words,
+      id: mockNewId(), status: 'pending', text: text, words: words, taskWords: taskWords,
+      timeLimitMin: Math.max(0, Math.round(Number(def.writeMinutes) || 0)),
+      timedOut: !!force,
       teacherText: '', feedback: '', teacherGrade: ''
     }));
     state.mockRun = null;
     state.mockResultId = attempt.id;
     render();
-    toast(t('Writing javobi yuborildi'));
+    toast((force ? t('Vaqt tugadi — javob ustozga yuborildi') : t('Writing javobi yuborildi')) +
+      ' — ' + words + ' ' + t('so‘z'));
     mockNotifyTeacherResult(attempt, st);
     return;
   }
@@ -13164,6 +13242,19 @@ function mockScoreHTML(a) {
   return `<span class="mock-score">${a.score || 0}/${a.total || mockDefQuestionCount(a.def)}</span>
     <span class="mock-pct">${a.percent || 0}%</span>${mockCefrBadge(a)}`;
 }
+function mockWritingAttemptHTML(a) {
+  const words = Math.max(0, Math.round(Number(a && a.words) || mockWordCount((a && a.text) || '')));
+  const parts = a && Array.isArray(a.taskWords) ? a.taskWords : [];
+  const breakdown = parts.length > 1
+    ? `<div class="mock-written-parts">${parts.map(function (p) {
+      return `<span class="mock-written-part">${esc(p.title || t('Topshiriq'))}: <b>${Math.max(0, Math.round(Number(p.words) || 0))}</b> ${t('so‘z')}</span>`;
+    }).join('')}</div>`
+    : '';
+  return `<div class="mock-written-note">${ico('fileText', 13)} ${t('Ishlatilgan so‘zlar')}: <b>${words}</b></div>
+    ${breakdown}
+    <div class="mock-written">${esc((a && a.text) || '')}</div>
+    ${a && a.timedOut ? `<div class="mock-hint">${ico('clock', 13)} <span>${t('Vaqt tugashi bilan yuborilgan')}</span></div>` : ''}`;
+}
 function mockResultHTML(a, who) {
   const c = mockCat(a.category);
   const isMcq = c.kind === 'mcq';
@@ -13189,7 +13280,7 @@ function mockResultHTML(a, who) {
     ${isMcq ? `<button type="button" class="btn btn-xs ghost btn-block" data-act="mock-review" data-id="${esc(a.id)}" aria-expanded="${open}">
       ${ico('eye', 14)} ${open ? t('Javoblarni yopish') : t('Javoblarni ko‘rib chiqish')}</button>
       ${open ? mockReviewHTML(a, who === 'student' ? 'student' : 'teacher') : ''}` : ''}
-    ${c.key === 'writing' ? `<div class="mock-written">${esc(a.teacherText || a.text || '')}</div>` : ''}
+    ${c.key === 'writing' ? mockWritingAttemptHTML(a) : ''}
     ${c.key === 'speaking' ? mockVideosHTML(a) : ''}
     ${c.key === 'podcasts' ? podcastAttemptHTML(a) : ''}
     ${a.feedback ? `<div class="mock-feedback"><b>${t('Ustoz izohi')}:</b> ${esc(a.feedback)}</div>` : ''}
@@ -13395,7 +13486,7 @@ function mockTeacherDetailHTML(a) {
       <span class="mock-stat is-wrong">${ico('close', 13)} ${t('Xato')}: ${bad}</span>
     </div>
     ${mockReviewHTML(a, 'teacher')}` : ''}
-    ${c.key === 'writing' ? `<div class="mock-written">${esc(a.teacherText || a.text || '')}</div>` : ''}
+    ${c.key === 'writing' ? mockWritingAttemptHTML(a) : ''}
     ${c.key === 'speaking' ? mockVideosHTML(a) : ''}
     ${c.key === 'podcasts' ? podcastAttemptHTML(a) : ''}
     ${a.feedback ? `<div class="mock-feedback"><b>${t('Ustoz izohi')}:</b> ${esc(a.feedback)}</div>` : ''}
@@ -13706,7 +13797,7 @@ function mockNewDraft(cat) {
   };
   if (c.key === 'reading') base.parts = [mockNewPart(0), mockNewPart(1)];
   else if (c.key === 'listening') base.tasks = [mockNewTask(0)];
-  else if (c.key === 'writing') return Object.assign(base, { tasks: [mockNewWriteTask(0)], prompt: '', instruction: '', fileUrl: '', fileName: '' });
+  else if (c.key === 'writing') return Object.assign(base, { tasks: [mockNewWriteTask(0)], prompt: '', instruction: '', fileUrl: '', fileName: '', writeMinutes: 0 });
   else if (c.key === 'speaking') base.questions = [
     { id: mockNewId('sp'), text: '', imageUrl: '', imageName: '' },
     { id: mockNewId('sp'), text: '', imageUrl: '', imageName: '' }
@@ -13954,7 +14045,11 @@ function mockBuilderBodyHTML(def, c, step) {
     ${mockBTextarea('instruction', 2, t('Masalan: audioni tinglab, eshitganingizni yozing'))}`;
   }
   if (c.key === 'writing') {
-    return mockWriteTasks(def).map(function (tk, i) {
+    return `<div class="mock-build-time">
+      <label class="mock-field-label">${t('Yozish vaqti (daqiqa)')}</label>
+      <input class="input" type="number" inputmode="numeric" min="0" step="1" data-mb="writeMinutes" value="${esc(mockBGet('writeMinutes'))}" placeholder="0" />
+      <div class="muted small">${t('O‘quvchi «Boshlash»ni bosgach teskari sanoq boshlanadi. 0 — vaqt cheklanmagan.')}</div>
+    </div>` + mockWriteTasks(def).map(function (tk, i) {
       const base = 'tasks.' + i;
       return `<div class="mock-build-part">
         <div class="mock-build-part-head"><b>${esc(tk.title || ('Task ' + (i + 1)))}</b>
@@ -14085,7 +14180,8 @@ window.__mock = {
   saveSpeakingVideo: mockSaveSpeakingVideo,
   results: mockResults,
   pending: mockPendingCount,
-  pendingNotify: mockPendingNotifyGroups
+  pendingNotify: mockPendingNotifyGroups,
+  timeUp: mockWritingTimeUp
 };
 
 /* ==================== SUPPORT TEACHERLAR (faqat asosiy o'qituvchi) ==================== */
