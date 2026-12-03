@@ -49,7 +49,9 @@
       close: '<path d="M6 6l12 12M18 6L6 18"/>',
       check: '<path d="M5 12l4 4 10-10"/>',
       alert: '<path d="M12 4l9 16H3zM12 10v4M12 17h.01"/>',
-      eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'
+      eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+      groups: '<circle cx="9" cy="8" r="3.2"/><path d="M3.2 20c0-3.2 2.6-5.4 5.8-5.4s5.8 2.2 5.8 5.4"/><circle cx="17.3" cy="9.3" r="2.3"/><path d="M16.5 14.7c2.7.1 4.6 2.3 4.6 4.6"/>',
+      checkCircle: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.7"/>'
     };
     return '<svg class="lib-ico" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || paths.folder) + '</svg>';
   }
@@ -154,6 +156,55 @@
   }
   function groupStudents(gid) {
     return getStudents().filter(function (s) { return String(s.groupId) === String(gid); });
+  }
+  /* ---------------- bitta manba/film — bir nechta guruh ---------------- */
+  /* Har bir qo'shimcha guruh uchun bazada nusxa qator yoziladi; nusxalar bir
+     xil sarlavha, yaratilgan vaqt va fayl havolalari bilan guruhlanadi. Shu
+     tufayli yangi guruhni keyinchalik qo'shish uchun sxema o'zgartirish kerak emas. */
+  function shareKeyOf(row) {
+    return [
+      String((row && row.title) || ''),
+      String((row && row.createdAt) || ''),
+      String((row && row.videoUrl) || ''),
+      ((row && row.files) || []).map(function (f) { return String((f && f.url) || ''); }).join(',')
+    ].join('|');
+  }
+  function shareRows(kind, row) {
+    if (!row) return [];
+    var list = kind === 'movie' ? moviesAll() : resourcesAll();
+    var key = shareKeyOf(row);
+    return list.filter(function (x) { return shareKeyOf(x) === key; });
+  }
+  function shareGroupIds(share) {
+    var rows = share && share.rows ? share.rows : (Array.isArray(share) ? share : []);
+    var seen = {}, out = [];
+    rows.forEach(function (r) {
+      var gid = String((r && r.groupId) || '');
+      if (!gid || seen[gid]) return;
+      seen[gid] = 1;
+      out.push(gid);
+    });
+    return out;
+  }
+  function libGroupByShare(list) {
+    var map = {}, out = [];
+    (list || []).forEach(function (row) {
+      var key = shareKeyOf(row);
+      if (!map[key]) {
+        map[key] = {
+          key: key, title: row.title, files: row.files || [], createdAt: row.createdAt,
+          videoUrl: row.videoUrl, videoName: row.videoName, rows: []
+        };
+        out.push(map[key]);
+      }
+      map[key].rows.push(row);
+    });
+    return out;
+  }
+  function libGroupsChips(share) {
+    return shareGroupIds(share).map(function (gid) {
+      return '<span class="chip-class lib-group-chip">' + esc(groupName(gid) || '—') + '</span>';
+    }).join('');
   }
   function isStudentUser() { return !isTeacher() && !isSupport(); }
   function currentStudent() { return isStudentUser() ? linkedStudent() : null; }
@@ -470,7 +521,7 @@
       '  </div>\n' +
       '  <button type="button" class="btn btn-primary btn-sm" data-lib-act="add-resource">+ ' + t("Manba qo'shish") + '</button>\n' +
       '</div>\n' +
-      (list.length ? list.map(resourceCardTeacher).join('') : emptyState("Hozircha manba yo'q", 'folder'));
+      (list.length ? libGroupByShare(list).map(resourceCardTeacher).join('') : emptyState("Hozircha manba yo'q", 'folder'));
   }
 
   function libMoviesScreen() {
@@ -492,25 +543,30 @@
       '  </div>\n' +
       '  <button type="button" class="btn btn-primary btn-sm" data-lib-act="add-movie">+ ' + t("Film qo'shish") + '</button>\n' +
       '</div>\n' +
-      (list.length ? list.map(movieCardTeacher).join('') : emptyState("Hozircha film yo'q", 'video'));
+      (list.length ? libGroupByShare(list).map(movieCardTeacher).join('') : emptyState("Hozircha film yo'q", 'video'));
   }
 
-  function resourceCardTeacher(r) {
-    var files = r.files || [];
+  function resourceCardTeacher(share) {
+    var files = share.files || [];
+    var primary = (share.rows && share.rows[0]) || share;
     return '<div class="card lib-card">\n' +
       '  <div class="row between lib-card-head">\n' +
       '    <div class="col">\n' +
-      '      <strong>' + esc(r.title) + '</strong>\n' +
-      '      <span class="chip-class">' + esc(groupName(r.groupId) || '—') + '</span>\n' +
+      '      <strong>' + esc(share.title) + '</strong>\n' +
       '    </div>\n' +
-      '    <button type="button" class="btn btn-xs danger" data-lib-act="del-resource" data-id="' + esc(r.id) + '" aria-label="' + esc(t("O'chirish")) + '">' + libIco('trash', 14) + '</button>\n' +
+      '    <button type="button" class="btn btn-xs danger" data-lib-act="del-resource" data-id="' + esc(primary.id) + '" aria-label="' + esc(t("O'chirish")) + '">' + libIco('trash', 14) + '</button>\n' +
       '  </div>\n' +
-      '  <div class="muted small">' + files.length + ' ta fayl · ' + fmtDMY(String(r.createdAt || '').slice(0, 10)) + '</div>\n' +
+      '  <div class="lib-card-groups">' + libGroupsChips(share) +
+      '    <button type="button" class="btn btn-xs ghost" data-lib-act="groups-resource" data-id="' + esc(primary.id) + '">' + libIco('groups', 13) + ' ' + t('Guruhlar') + '</button>\n' +
+      '  </div>\n' +
+      '  <div class="muted small">' + files.length + ' ta fayl · ' + fmtDMY(String(share.createdAt || '').slice(0, 10)) + '</div>\n' +
       '  <div class="lib-file-list">' + files.map(fileRowHTML).join('') + '</div>\n' +
       '</div>';
   }
 
-  function movieCardTeacher(m) {
+  function movieCardTeacher(share) {
+    var primary = (share.rows && share.rows[0]) || share;
+    var m = primary;
     var meta = cuesMetaAll().filter(function (c) { return String(c.movieDbId) === String(m.dbId); })[0];
     var subBadge = meta && meta.status === 'ready'
       ? '<span class="pill lib-sub-ok">' + libIco('cc', 12) + ' ' + esc(meta.lang || 'sub') + '</span>'
@@ -520,13 +576,15 @@
     return '<div class="card lib-card">\n' +
       '  <div class="row between lib-card-head">\n' +
       '    <div class="col">\n' +
-      '      <strong>' + esc(m.title) + '</strong>\n' +
-      '      <span class="chip-class">' + esc(groupName(m.groupId) || '—') + '</span>\n' +
+      '      <strong>' + esc(share.title) + '</strong>\n' +
       '    </div>\n' +
       '    <button type="button" class="btn btn-xs danger" data-lib-act="del-movie" data-id="' + esc(m.id) + '" aria-label="' + esc(t("O'chirish")) + '">' + libIco('trash', 14) + '</button>\n' +
       '  </div>\n' +
+      '  <div class="lib-card-groups">' + libGroupsChips(share) +
+      '    <button type="button" class="btn btn-xs ghost" data-lib-act="groups-movie" data-id="' + esc(m.id) + '">' + libIco('groups', 13) + ' ' + t('Guruhlar') + '</button>\n' +
+      '  </div>\n' +
       '  <div class="row between lib-movie-meta">\n' +
-      '    <span class="muted small">' + fmtDMY(String(m.createdAt || '').slice(0, 10)) + '</span>\n' +
+      '    <span class="muted small">' + fmtDMY(String(share.createdAt || '').slice(0, 10)) + '</span>\n' +
       '    ' + subBadge + '\n' +
       '  </div>\n' +
       '  <button type="button" class="btn btn-ghost btn-sm btn-block" data-lib-act="movie-open" data-id="' + esc(m.id) + '">' + libIco('play', 15) + ' ' + t('Ko\'rish') + '</button>\n' +
@@ -541,7 +599,7 @@
       '    <span class="lib-file-name">' + esc(f.name || t('Fayl')) + '</span>\n' +
       '    <span class="lib-file-meta">' + esc(libKindLabel(kind)) + (f.size ? ' · ' + fmtFileSize(f.size) : '') + '</span>\n' +
       '  </span>\n' +
-      '  <a class="btn btn-xs ghost" href="' + esc(f.url) + '" target="_blank" rel="noopener" download>' + libIco('download', 14) + '</a>\n' +
+      '  <a class="btn btn-xs ghost" href="' + esc(f.url) + '" target="_blank" rel="noopener" download data-lib-dl data-url="' + esc(f.url) + '" data-name="' + esc(f.name || '') + '" aria-label="' + esc(t('Yuklab olish')) + '">' + libIco('download', 14) + '</a>\n' +
       '</div>';
   }
 
@@ -580,7 +638,7 @@
     return m;
   }
   function libShowError(text) {
-    var el = $('#lib-res-error') || $('#lib-movie-error') || $('#lib-del-error');
+    var el = $('#lib-res-error') || $('#lib-movie-error') || $('#lib-del-error') || $('#lib-groups-error');
     if (el) { el.textContent = text; el.classList.add('show'); }
     else toast(text, 'error');
   }
@@ -784,6 +842,180 @@
     }
   }
 
+  /* ---------------- ustoz: guruhlarni keyin qo'shish ---------------- */
+  function openGroupsModal(kind, id) {
+    if (!isTeacher()) { toast("Ruxsat yo'q", 'error'); return; }
+    var list = kind === 'movie' ? moviesAll() : resourcesAll();
+    var row = list.filter(function (x) { return x.id === id; })[0];
+    if (!row) return;
+    var rows = shareRows(kind, row);
+    var cur = shareGroupIds(rows);
+    var groups = tutoringGroups();
+    if (!groups.length) { toast("Repititorlik guruhi topilmadi", 'error'); return; }
+    openModal(
+      '<div class="modal-head">\n' +
+      '  <h3>' + libIco('groups', 17) + ' ' + t(kind === 'movie' ? "Film guruhlari" : "Manba guruhlari") + '</h3>\n' +
+      '  <button type="button" class="icon-btn" data-act="close-modal" aria-label="' + esc(t('Yopish')) + '">✕</button>\n' +
+      '</div>\n' +
+      '<p class="muted small">' + t("Guruhlarni tanlang — qo'shilgan yangi guruhlarga fayllar va xabar yuboriladi") + '</p>\n' +
+      '<div class="lib-group-list" id="lib-groups-form">' + groups.map(function (g) {
+        var checked = cur.indexOf(String(g.id)) >= 0;
+        return '<label class="lib-group-opt"><input type="checkbox" value="' + esc(g.id) + '"' + (checked ? ' checked' : '') + ' /> ' +
+          '<span class="lib-group-opt-name">' + esc(g.name) + '</span>' +
+          '<span class="muted small">' + groupStudents(g.id).length + ' ' + t("o'quvchi") + '</span></label>';
+      }).join('') + '</div>\n' +
+      '<div class="field-error" id="lib-groups-error"></div>\n' +
+      '<div class="modal-actions">\n' +
+      '  <button type="button" class="btn btn-ghost" data-act="close-modal">' + t('Bekor qilish') + '</button>\n' +
+      '  <button type="button" class="btn btn-primary" data-lib-act="save-groups" data-kind="' + esc(kind) + '" data-id="' + esc(id) + '">' + libIco('checkCircle', 15) + ' ' + t('Saqlash') + '</button>\n' +
+      '</div>'
+    );
+  }
+
+  /* Qo'shimcha guruh uchun bazada nusxa qator yozadi (fayl/video havolalari bir xil) */
+  async function insertShareRow(c, mode, kind, gdb, src) {
+    var nowIso = src.createdAt || new Date().toISOString();
+    if (kind === 'movie') {
+      if (mode === 'kv') {
+        var mid = libKvId('m');
+        var rawM = { id: mid, group_id: gdb, title: src.title, video_url: src.videoUrl,
+          video_name: src.videoName || '', created_at: nowIso };
+        await libKvPut(c, KV.mov + mid, rawM);
+        return mapMovie(rawM);
+      }
+      var mres = await c.from('library_movies').insert({
+        group_id: gdb, title: src.title, video_url: src.videoUrl,
+        video_name: src.videoName || '', created_at: nowIso
+      }).select();
+      if (mres.error) throw mres.error;
+      var movie = mapMovie((mres.data && mres.data[0]) || { id: 'local' + Date.now(), group_id: gdb,
+        title: src.title, video_url: src.videoUrl, video_name: src.videoName || '', created_at: nowIso });
+      if (!movie.createdAt) movie.createdAt = nowIso;
+      return movie;
+    }
+    if (mode === 'kv') {
+      var rid = libKvId('r');
+      var rawR = { id: rid, group_id: gdb, title: src.title, files: src.files || [], created_at: nowIso };
+      await libKvPut(c, KV.res + rid, rawR);
+      return mapResource(rawR);
+    }
+    var rres = await c.from('library_resources').insert({
+      group_id: gdb, title: src.title, files: src.files || [], created_at: nowIso
+    }).select();
+    if (rres.error) throw rres.error;
+    var resRow = mapResource((rres.data && rres.data[0]) || { id: 'local' + Date.now(), group_id: gdb,
+      title: src.title, files: src.files || [], created_at: nowIso });
+    if (!resRow.createdAt) resRow.createdAt = nowIso;
+    return resRow;
+  }
+
+  /* Film nusxasiga subtitrni ham ko'chirish */
+  async function copyMovieCues(c, mode, fromDbId, toDbId) {
+    if (fromDbId == null || toDbId == null) return;
+    try {
+      if (mode === 'kv') {
+        var info = await fetchCues(fromDbId);
+        if (!info || !info.cues || !info.cues.length) return;
+        var st = info.status || 'ready';
+        var lang = info.lang || 'auto';
+        await libKvPut(c, KV.cue + toDbId + '_' + st + '_' + lang,
+          { lang: lang, cues: info.cues, updated_at: new Date().toISOString() });
+        writeList(KEYS.cues, cuesMetaAll().concat([mapCueMeta({ id: 'k' + toDbId, movie_id: toDbId, lang: lang, status: st })]));
+        return;
+      }
+      var got = await c.from('library_movie_cues').select('*').eq('movie_id', fromDbId).limit(1);
+      if (got.error || !got.data || !got.data[0]) return;
+      var src = got.data[0];
+      var ins = await c.from('library_movie_cues').insert({
+        movie_id: toDbId, lang: src.lang || '', status: src.status || 'ready', cues: src.cues || []
+      }).select();
+      if (!ins.error && ins.data && ins.data[0]) writeList(KEYS.cues, cuesMetaAll().concat([mapCueMeta(ins.data[0])]));
+    } catch (e) { /* subtitr ko'chirilmasa ham film ko'rinadi */ }
+  }
+
+  async function deleteRowOnly(c, kind, row) {
+    if (!c || !row || row.dbId == null) return;
+    var mode = await libStoreMode(c);
+    if (mode === 'kv') {
+      await libKvDelete(c, (kind === 'movie' ? KV.mov : KV.res) + row.dbId);
+      return;
+    }
+    var res = await c.from(kind === 'movie' ? 'library_movies' : 'library_resources').delete().eq('id', row.dbId);
+    if (res && res.error) throw res.error;
+  }
+  function removeLocalRow(kind, id) {
+    if (kind === 'movie') writeList(KEYS.movies, moviesAll().filter(function (x) { return x.id !== id; }));
+    else writeList(KEYS.resources, resourcesAll().filter(function (x) { return x.id !== id; }));
+  }
+
+  /* Guruh bulutga yozilishi (dbId olishi) uchun qisqa kutish */
+  async function waitGroupDbId(gid, tries) {
+    var n = Number(tries) || 25;
+    for (var i = 0; i < n; i++) {
+      var g = groupById(gid);
+      if (g && g.dbId != null) return g.dbId;
+      await new Promise(function (r) { setTimeout(r, 100); });
+    }
+    return null;
+  }
+
+  /* Guruhlarni saqlash: yangi guruhlarga nusxa yoziladi va xabar yuboriladi,
+     olib tashlangan guruhlarning nusxalari o'chiriladi. */
+  async function saveGroups(kind, id, wanted) {
+    if (!isTeacher()) { toast("Ruxsat yo'q", 'error'); return; }
+    var list = kind === 'movie' ? moviesAll() : resourcesAll();
+    var row = list.filter(function (x) { return x.id === id; })[0];
+    if (!row) return;
+    var rows = shareRows(kind, row);
+    var cur = shareGroupIds(rows);
+    var allowed = tutoringGroups().map(function (g) { return String(g.id); });
+    var next = allowed.filter(function (gid) { return (wanted || []).map(String).indexOf(gid) >= 0; });
+    if (!next.length) { libShowError("Kamida bitta guruhni tanlang"); return; }
+    var add = next.filter(function (gid) { return cur.indexOf(gid) < 0; });
+    var remove = cur.filter(function (gid) { return next.indexOf(gid) < 0; });
+    if (!add.length && !remove.length) { closeModal(); return; }
+    var c = libClient();
+    if (!c) { libShowError("Baza bilan aloqa yo'q"); return; }
+    var btn = $('[data-lib-act="save-groups"]');
+    if (btn) btn.disabled = true;
+    try {
+      var mode = await libStoreMode(c);
+      var added = [];
+      var addDb = [];
+      for (var p = 0; p < add.length; p++) {
+        var gdbId = await waitGroupDbId(add[p]);
+        if (gdbId == null) throw new Error("Guruh bazaga saqlanmadi — birozdan so'ng qayta urinib ko'ring");
+        addDb.push({ gid: add[p], dbId: gdbId });
+      }
+      for (var i = 0; i < addDb.length; i++) {
+        var copy = await insertShareRow(c, mode, kind, addDb[i].dbId, row);
+        if (kind === 'movie') await copyMovieCues(c, mode, row.dbId, copy.dbId);
+        if (kind === 'movie') writeList(KEYS.movies, [copy].concat(moviesAll()));
+        else writeList(KEYS.resources, [copy].concat(resourcesAll()));
+        added.push(copy);
+      }
+      for (var j = 0; j < remove.length; j++) {
+        var gone = rows.filter(function (r) { return String(r.groupId) === String(remove[j]); });
+        for (var k = 0; k < gone.length; k++) {
+          await deleteRowOnly(c, kind, gone[k]);
+          removeLocalRow(kind, gone[k].id);
+        }
+      }
+      for (var n = 0; n < added.length; n++) {
+        try {
+          if (kind === 'movie') await notifyMovieAdded(added[n]);
+          else await notifyResourceAdded(added[n], (added[n].files || []).length);
+        } catch (e) { /* xabar ixtiyoriy */ }
+      }
+      closeModal();
+      render();
+      toast(add.length ? "Yangi guruhlarga yuborildi ✓" : "Guruhlar yangilandi ✓");
+    } catch (e) {
+      if (btn) btn.disabled = false;
+      libShowError("Saqlab bo'lmadi: " + libErrText(e));
+    }
+  }
+
   /* ---------------- o'chirish modallari ---------------- */
   function confirmDelete(kind, id) {
     if (!isTeacher()) { toast("Ruxsat yo'q", 'error'); return; }
@@ -806,23 +1038,16 @@
   async function doDeleteResource(id) {
     var row = resourcesAll().filter(function (x) { return x.id === id; })[0];
     if (!row) return;
+    var rows = shareRows('resource', row);
     var btn = $('[data-lib-act="do-del-resource"]');
     if (btn) btn.disabled = true;
     try {
       await deleteCloudFiles((row.files || []).map(function (f) { return f.url; }));
-      if (row.dbId != null) {
-        var c = libClient();
-        if (c) {
-          var mode = await libStoreMode(c);
-          if (mode === 'kv') {
-            await libKvDelete(c, KV.res + row.dbId);
-          } else {
-            var res = await c.from('library_resources').delete().eq('id', row.dbId);
-            if (res.error) throw res.error;
-          }
-        }
+      var c = libClient();
+      for (var i = 0; i < rows.length; i++) {
+        await deleteRowOnly(c, 'resource', rows[i]);
+        removeLocalRow('resource', rows[i].id);
       }
-      writeList(KEYS.resources, resourcesAll().filter(function (x) { return x.id !== id; }));
       closeModal();
       render();
       toast("Manba butunlay o'chirildi");
@@ -835,27 +1060,33 @@
   async function doDeleteMovie(id) {
     var row = moviesAll().filter(function (x) { return x.id === id; })[0];
     if (!row) return;
+    var rows = shareRows('movie', row);
     var btn = $('[data-lib-act="do-del-movie"]');
     if (btn) btn.disabled = true;
     try {
       await deleteCloudFiles([row.videoUrl]);
       var c = libClient();
-      if (c && row.dbId != null) {
+      if (c) {
         var mode = await libStoreMode(c);
-        if (mode === 'kv') {
-          await libKvDelete(c, KV.mov + row.dbId);
-          await libKvDelete(c, KV.cue + row.dbId + '_*');
-          await libKvDelete(c, KV.watch + row.dbId + '_*');
-        } else {
-          try { await c.from('library_movie_watch').delete().eq('movie_id', row.dbId); } catch (e) {}
-          try { await c.from('library_movie_cues').delete().eq('movie_id', row.dbId); } catch (e) {}
-          var res = await c.from('library_movies').delete().eq('id', row.dbId);
-          if (res.error) throw res.error;
+        for (var i = 0; i < rows.length; i++) {
+          var r = rows[i];
+          if (r.dbId == null) continue;
+          if (mode === 'kv') {
+            await libKvDelete(c, KV.mov + r.dbId);
+            await libKvDelete(c, KV.cue + r.dbId + '_*');
+            await libKvDelete(c, KV.watch + r.dbId + '_*');
+          } else {
+            try { await c.from('library_movie_watch').delete().eq('movie_id', r.dbId); } catch (e) {}
+            try { await c.from('library_movie_cues').delete().eq('movie_id', r.dbId); } catch (e) {}
+            var res = await c.from('library_movies').delete().eq('id', r.dbId);
+            if (res.error) throw res.error;
+          }
         }
+        var goneIds = rows.map(function (x) { return String(x.dbId); });
+        writeList(KEYS.cues, cuesMetaAll().filter(function (x) { return goneIds.indexOf(String(x.movieDbId)) < 0; }));
+        writeList(KEYS.watch, watchAll().filter(function (x) { return goneIds.indexOf(String(x.movieDbId)) < 0; }));
       }
-      writeList(KEYS.movies, moviesAll().filter(function (x) { return x.id !== id; }));
-      writeList(KEYS.cues, cuesMetaAll().filter(function (x) { return String(x.movieDbId) !== String(row.dbId); }));
-      writeList(KEYS.watch, watchAll().filter(function (x) { return String(x.movieDbId) !== String(row.dbId); }));
+      rows.forEach(function (x) { removeLocalRow('movie', x.id); });
       if (state.libMovieId === id) state.libMovieId = '';
       closeModal();
       render();
@@ -877,6 +1108,7 @@
         '  <div class="lib-card-head"><strong>' + esc(r.title) + '</strong></div>\n' +
         '  <div class="muted small">' + fmtDMY(String(r.createdAt || '').slice(0, 10)) + '</div>\n' +
         '  <div class="lib-file-list">' + (r.files || []).map(studentFileHTML).join('') + '</div>\n' +
+        '  <button type="button" class="btn btn-xs ghost btn-block lib-dl-all" data-lib-act="dl-resource" data-id="' + esc(r.id) + '">' + libIco('download', 14) + ' ' + t('Barcha fayllarni yuklab olish') + '</button>\n' +
         '</div>';
     }).join('');
   }
@@ -896,8 +1128,39 @@
       '<span class="lib-file-ico">' + libIco('file', 15) + '</span>' +
       '<span class="lib-file-body"><span class="lib-file-name">' + esc(f.name || t('Fayl')) + '</span>' +
       '<span class="lib-file-meta">' + esc(libKindLabel(kind)) + (f.size ? ' · ' + fmtFileSize(f.size) : '') + '</span></span>' +
-      '<a class="btn btn-xs ghost" href="' + esc(f.url) + '" target="_blank" rel="noopener" download>' + libIco('download', 14) + '</a>' +
+      '<a class="btn btn-xs ghost" href="' + esc(f.url) + '" target="_blank" rel="noopener" download data-lib-dl data-url="' + esc(f.url) + '" data-name="' + esc(f.name || '') + '" aria-label="' + esc(t('Yuklab olish')) + '">' + libIco('download', 14) + '</a>' +
       '</div>' + media + '</div>';
+  }
+
+  /* ---------------- yuklab olish (barcha fayllar) ---------------- */
+  async function libDownload(url, name) {
+    var u = String(url || '');
+    if (!u) return;
+    try {
+      var res = await fetch(u);
+      if (!res || !res.ok) throw new Error('http');
+      var blob = await res.blob();
+      var objUrl = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = objUrl;
+      a.download = String(name || 'file');
+      document.body.appendChild(a);
+      a.click();
+      if (a.parentNode) a.parentNode.removeChild(a);
+      setTimeout(function () { try { URL.revokeObjectURL(objUrl); } catch (e) {} }, 4000);
+    } catch (e) {
+      /* CORS yoki tarmoq xatosi — havola yangi oynada ochiladi (brauzer o'zi yuklaydi) */
+      try { window.open(u, '_blank'); } catch (err) { /* hech narsa */ }
+    }
+  }
+  async function libDownloadResource(id) {
+    var row = resourcesAll().filter(function (x) { return x.id === id; })[0];
+    if (!row) return;
+    var files = row.files || [];
+    for (var i = 0; i < files.length; i++) {
+      await libDownload(files[i].url, files[i].name);
+      if (i + 1 < files.length) await new Promise(function (r) { setTimeout(r, 500); });
+    }
   }
 
   /* ---------------- o'quvchi: filmlar ---------------- */
@@ -1487,6 +1750,14 @@
     nameEl.classList.toggle('has-file', !!files.length);
   });
 
+  /* Fayl yuklab olish: blob orqali (cross-origin `download` ishlamasa ham saqlanadi) */
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('[data-lib-dl]') : null;
+    if (!a) return;
+    e.preventDefault();
+    libDownload(a.getAttribute('data-url') || a.getAttribute('href'), a.getAttribute('data-name') || '');
+  });
+
   /* ---------------- click handling ---------------- */
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('[data-lib-act]') : null;
@@ -1494,6 +1765,21 @@
     var act = b.getAttribute('data-lib-act');
     var id = b.getAttribute('data-id') || '';
     if (act === 'add-resource') { e.preventDefault(); openResourceModal(); }
+    else if (act === 'groups-resource') { e.preventDefault(); openGroupsModal('resource', id); }
+    else if (act === 'groups-movie') { e.preventDefault(); openGroupsModal('movie', id); }
+    else if (act === 'save-groups') {
+      e.preventDefault();
+      var kind = b.getAttribute('data-kind') || 'resource';
+      var checked = [];
+      var form = $('#lib-groups-form');
+      if (form) {
+        Array.prototype.forEach.call(form.querySelectorAll('input[type="checkbox"]'), function (box) {
+          if (box.checked) checked.push(box.value);
+        });
+      }
+      saveGroups(kind, id, checked);
+    }
+    else if (act === 'dl-resource') { e.preventDefault(); libDownloadResource(id); }
     else if (act === 'save-resource') { e.preventDefault(); saveResource(); }
     else if (act === 'del-resource') { e.preventDefault(); confirmDelete('resource', id); }
     else if (act === 'do-del-resource') { e.preventDefault(); doDeleteResource(id); }
@@ -1575,7 +1861,16 @@
         'Automatic subtitles are unavailable right now. The teacher can upload a subtitle file.',
       "Subtitr hali tayyor emas. Keyinroq qayta urinib ko'ring.": 'Subtitles are not ready yet. Please try again later.',
       "Hozircha manba yo'q": 'No resources yet',
-      "Hozircha film yo'q": 'No movies yet'
+      "Hozircha film yo'q": 'No movies yet',
+      'Guruhlar': 'Groups',
+      "Manba guruhlari": 'Resource groups',
+      "Film guruhlari": 'Movie groups',
+      "Guruhlarni tanlang — qo'shilgan yangi guruhlarga fayllar va xabar yuboriladi":
+        'Choose groups — files and a notification are sent to newly added groups',
+      "o'quvchi": 'students',
+      'Barcha fayllarni yuklab olish': 'Download all files',
+      'Yuklab olish': 'Download',
+      'Kamida bitta guruhni tanlang': 'Choose at least one group'
     });
   }
 
@@ -1591,6 +1886,12 @@
     movies: moviesAll,
     resources: resourcesAll,
     tutoringGroups: tutoringGroups,
+    groupByShare: libGroupByShare,
+    shareRows: shareRows,
+    shareGroups: shareGroupIds,
+    openGroupsModal: openGroupsModal,
+    saveGroups: saveGroups,
+    downloadFile: libDownload,
     deleteCloudFile: deleteCloudFile,
     fetchCues: fetchCues,
     pull: libPull,

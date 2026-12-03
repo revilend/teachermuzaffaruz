@@ -3597,6 +3597,18 @@ html[data-theme="dark"] .sup-perm.on { background: rgba(52, 211, 153, 0.16); bor
 .lib-sub-wait { color: #b45309; }
 .lib-sub-none { color: var(--muted, #64748b); }
 .lib-movie-meta { gap: 8px; }
+.lib-card-groups { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lib-group-chip { font-size: 11.5px; }
+.lib-card-groups .btn { margin-left: auto; }
+.lib-group-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.lib-group-opt {
+  display: flex; align-items: center; gap: 8px; padding: 9px 10px;
+  border: 1px solid var(--border, #e2e8f0); border-radius: 10px;
+  background: var(--card-2, #f8fafc); cursor: pointer;
+}
+.lib-group-opt input { width: 17px; height: 17px; accent-color: var(--accent, #4f46e5); }
+.lib-group-opt-name { font-weight: 600; font-size: 13px; }
+.lib-dl-all { margin-top: 2px; }
 
 .lib-player-wrap {
   background: #050a14; border-radius: 14px; overflow: hidden;
