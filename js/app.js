@@ -4438,6 +4438,8 @@ Object.assign(I18N_EN, {
   'variant': 'option',
   'Savol qo‘shish': 'Add question',
   'Add Task': 'Add Task',
+  'Task qo‘shish': 'Add task',
+  'Fayl tanlash': 'Choose file',
   'Audio (R2)': 'Audio (R2)',
   'Fayl tanlanmagan': 'No file selected',
   'Shart (ixtiyoriy)': 'Instruction (optional)',
@@ -12145,6 +12147,23 @@ function mockNormalizeDef(def) {
     out.instruction = String(out.instruction || '').trim();
     out.fileUrl = String(out.fileUrl || '').trim();
     out.fileName = String(out.fileName || '').trim();
+    /* Eski bitta topshiriqli mocklar ham Task 1 ko'rinishida saqlanadi */
+    const wtasks = Array.isArray(out.tasks) && out.tasks.length ? out.tasks : mockWriteTasks(out);
+    out.tasks = wtasks.map(function (tk, i) {
+      return {
+        id: tk.id || mockNewId('wt'),
+        title: String(tk.title || '').trim() || ('Task ' + (i + 1)),
+        prompt: String(tk.prompt || '').trim(),
+        instruction: String(tk.instruction || '').trim(),
+        fileUrl: String(tk.fileUrl || '').trim(),
+        fileName: String(tk.fileName || '').trim()
+      };
+    });
+    /* Eski sayt/qurilmalar uchun birinchi topshiriq yuqori darajada ham turadi */
+    out.prompt = out.tasks[0].prompt;
+    out.instruction = out.tasks[0].instruction;
+    out.fileUrl = out.tasks[0].fileUrl;
+    out.fileName = out.tasks[0].fileName;
   } else if (cat === 'speaking') {
     out.questions = (Array.isArray(out.questions) ? out.questions : []).map(function (q) {
       return {
@@ -12716,18 +12735,27 @@ function mockRunnerHTML() {
 }
 function mockWritingRunnerHTML(def) {
   const c = mockCat('writing');
-  const run = state.mockRun;
-  const val = run.text || '';
+  const tasks = mockWriteTasks(def);
+  const texts = (state.mockRun && state.mockRun.texts) || {};
   return `${mockRunHeadHTML(c)}
-  <div class="card mock-passage">
-    <div class="section-title">${t('Topshiriq')}</div>
-    <p>${esc(def.prompt || '')}</p>
-    ${def.instruction ? `<div class="mock-hint">${ico('alert', 13)} <span>${esc(def.instruction)}</span></div>` : ''}
-    ${def.fileUrl ? `<a class="btn btn-xs ghost mock-file-link" href="${esc(def.fileUrl)}" target="_blank" rel="noopener">${ico('paperclip', 14)} ${esc(def.fileName || t('Biriktirilgan fayl'))}</a>` : ''}
-  </div>
-  <div class="card">
-    <textarea class="input mock-ta" id="mock-writing" rows="8" placeholder="${esc(t('Javobingizni shu yerga yozing...'))}">${esc(val)}</textarea>
-    <div class="mock-wordcount"><span id="mock-word-count">${mockWordCount(val)}</span> ${t('so‘z')}</div>
+  ${tasks.map(function (tk, i) {
+    const tid = String(tk.id || ('wt' + i));
+    const val = texts[tid] == null ? '' : texts[tid];
+    const wcId = i === 0 ? 'mock-word-count' : 'mock-word-count-' + tid;
+    return `<div class="mock-write-task">
+      <div class="card mock-passage">
+        <div class="section-title">${esc(tk.title || (t('Topshiriq') + ' ' + (i + 1)))}</div>
+        <p>${esc(tk.prompt || '')}</p>
+        ${tk.instruction ? `<div class="mock-hint">${ico('alert', 13)} <span>${esc(tk.instruction)}</span></div>` : ''}
+        ${tk.fileUrl ? `<a class="btn btn-xs ghost mock-file-link" href="${esc(tk.fileUrl)}" target="_blank" rel="noopener">${ico('paperclip', 14)} ${esc(tk.fileName || t('Biriktirilgan fayl'))}</a>` : ''}
+      </div>
+      <div class="card">
+        <textarea class="input mock-ta" id="${i === 0 ? 'mock-writing' : 'mock-writing-' + esc(tid)}" data-mock-write="${esc(tid)}" rows="8" placeholder="${esc(t('Javobingizni shu yerga yozing...'))}">${esc(val)}</textarea>
+        <div class="mock-wordcount"><span id="${wcId}">${mockWordCount(val)}</span> ${t('so‘z')}</div>
+      </div>
+    </div>`;
+  }).join('')}
+  <div class="mock-submit-bar">
     <button type="button" class="btn btn-primary btn-block" data-act="mock-submit">${ico('upload', 15)} ${t('Yuborish')}</button>
   </div>`;
 }
@@ -13005,9 +13033,17 @@ function mockSubmitRun() {
     return;
   }
   if (c.kind === 'write') {
-    const ta = $('#mock-writing');
-    const text = ta ? String(ta.value || '').trim() : String(run.text || '').trim();
-    const words = mockWordCount(text);
+    const tasks = mockWriteTasks(def);
+    const parts = [];
+    let words = 0;
+    tasks.forEach(function (tk, i) {
+      const ta = document.querySelector('[data-mock-write="' + String(tk.id || ('wt' + i)) + '"]');
+      const val = String(ta ? ta.value : ((run.texts || {})[tk.id] || '')).trim();
+      if (!val) return;
+      words += mockWordCount(val);
+      parts.push(tasks.length > 1 ? (tk.title || ('Task ' + (i + 1))) + ':\n' + val : val);
+    });
+    const text = parts.join('\n\n');
     if (words < 10) { toast(t('Javob juda qisqa — kamida bir necha gap yozing'), 'error'); return; }
     const attempt = mockUpsert(Object.assign(base, {
       id: mockNewId(), status: 'pending', text: text, words: words,
@@ -13646,6 +13682,22 @@ function mockNewPart(index, cefr) {
 function mockNewTask(index, cefr) {
   return { id: mockNewId('tk'), title: 'Task ' + (index + 1), cefr: cefr || 'B1', instruction: '', audioUrl: '', audioName: '', imageUrl: '', imageName: '', questions: [mockNewQuestion(cefr || 'B1')] };
 }
+/* Writing: bir nechta topshiriq (Task 1, Task 2, ...) */
+function mockNewWriteTask(index) {
+  return { id: mockNewId('wt'), title: 'Task ' + (index + 1), prompt: '', instruction: '', fileUrl: '', fileName: '' };
+}
+/* Eski writing mocklarida bitta prompt bor — uni Task 1 ga aylantiramiz */
+function mockWriteTasks(def) {
+  const list = def && Array.isArray(def.tasks) ? def.tasks : [];
+  if (list.length) return list;
+  return [{
+    id: 'wt_main', title: 'Task 1',
+    prompt: String((def && def.prompt) || ''),
+    instruction: String((def && def.instruction) || ''),
+    fileUrl: String((def && def.fileUrl) || ''),
+    fileName: String((def && def.fileName) || '')
+  }];
+}
 function mockNewDraft(cat) {
   const c = mockCat(cat);
   const base = {
@@ -13654,7 +13706,7 @@ function mockNewDraft(cat) {
   };
   if (c.key === 'reading') base.parts = [mockNewPart(0), mockNewPart(1)];
   else if (c.key === 'listening') base.tasks = [mockNewTask(0)];
-  else if (c.key === 'writing') return Object.assign(base, { prompt: '', instruction: '', fileUrl: '', fileName: '' });
+  else if (c.key === 'writing') return Object.assign(base, { tasks: [mockNewWriteTask(0)], prompt: '', instruction: '', fileUrl: '', fileName: '' });
   else if (c.key === 'speaking') base.questions = [
     { id: mockNewId('sp'), text: '', imageUrl: '', imageName: '' },
     { id: mockNewId('sp'), text: '', imageUrl: '', imageName: '' }
@@ -13719,6 +13771,22 @@ function mockBNode(path) {
     node = node[parts[i]];
   }
   return node == null ? null : node;
+}
+/* Fayl tanlash — alohida ko'rinadigan tugma (nativ input yashirin) */
+function mockBFileField(path, namePath, opts) {
+  const o = opts || {};
+  const url = mockBGet(path);
+  const name = mockBGet(namePath);
+  return `<div class="mock-file-row mock-file-field">
+    <label class="mock-file-btn">
+      ${ico('paperclip', 13)}<span>${esc(o.label || t('Fayl tanlash'))}</span>
+      <input type="file"${o.accept ? ` accept="${esc(o.accept)}"` : ''} data-mb-file="${esc(path)}" data-mb-name="${esc(namePath)}" data-mb-folder="${esc(o.folder || 'mock/files')}" />
+    </label>
+    ${url
+      ? `<a class="mock-file-name" href="${esc(url)}" target="_blank" rel="noopener">${ico('paperclip', 12)} ${esc(name || t('Fayl'))}</a>
+        <button type="button" class="btn btn-xs ghost mock-danger" data-act="mock-b-file-clear" data-path="${esc(path)}">${ico('trash', 12)}</button>`
+      : `<span class="muted small">${t('Fayl tanlanmagan')}</span>`}
+  </div>`;
 }
 function mockBRemove(act, path) {
   return `<button type="button" class="btn btn-xs ghost mock-danger" data-act="${act}" data-path="${esc(path)}">${ico('trash', 12)}</button>`;
@@ -13886,16 +13954,19 @@ function mockBuilderBodyHTML(def, c, step) {
     ${mockBTextarea('instruction', 2, t('Masalan: audioni tinglab, eshitganingizni yozing'))}`;
   }
   if (c.key === 'writing') {
-    return `<label class="mock-field-label">${t('Topshiriq matni')}</label>
-      ${mockBTextarea('prompt', 5, t('O‘quvchi yozadigan topshiriq'))}
-      <label class="mock-field-label">${t('Shart')}</label>
-      ${mockBTextarea('instruction', 2, t('Masalan: kamida 70 so‘z yozing'))}
-      <label class="mock-field-label">${t('Fayl (R2, ixtiyoriy)')}</label>
-      <div class="mock-file-row">
-        <input type="file" data-mb-file="fileUrl" data-mb-name="fileName" data-mb-folder="mock/files" />
-        ${mockBGet('fileUrl') ? `<a class="btn btn-xs ghost" href="${esc(mockBGet('fileUrl'))}" target="_blank" rel="noopener">${ico('paperclip', 13)} ${esc(mockBGet('fileName') || t('Fayl'))}</a>
-          <button type="button" class="btn btn-xs ghost" data-act="mock-b-file-clear" data-path="fileUrl">${ico('trash', 12)}</button>` : `<span class="muted small">${t('Fayl tanlanmagan')}</span>`}
+    return mockWriteTasks(def).map(function (tk, i) {
+      const base = 'tasks.' + i;
+      return `<div class="mock-build-part">
+        <div class="mock-build-part-head"><b>${esc(tk.title || ('Task ' + (i + 1)))}</b>
+          <span class="mock-build-part-tools">${mockBRemove('mock-b-del-wtask', String(i))}</span></div>
+        <label class="mock-field-label">${t('Topshiriq matni')}</label>
+        ${mockBTextarea(base + '.prompt', 4, t('O‘quvchi yozadigan topshiriq'))}
+        <label class="mock-field-label">${t('Shart')}</label>
+        ${mockBTextarea(base + '.instruction', 2, t('Masalan: kamida 70 so‘z yozing'))}
+        <label class="mock-field-label">${t('Fayl (R2, ixtiyoriy)')}</label>
+        ${mockBFileField(base + '.fileUrl', base + '.fileName', { folder: 'mock/files', label: t('Fayl tanlash') })}
       </div>`;
+    }).join('') + `<button type="button" class="btn btn-xs ghost mock-add-task" data-act="mock-b-add-wtask">${ico('plus', 13)} ${t('Task qo‘shish')}</button>`;
   }
   if (c.key === 'speaking') {
     return (def.questions || []).map(function (q, i) {
@@ -13918,10 +13989,11 @@ function mockOpenBuilder(def) {
   state.mockAssignId = '';
   state.mockDelId = '';
   state.mockBStep = 'text';
-  state.mockBuilder = {
-    draft: def ? JSON.parse(JSON.stringify(def)) : mockNewDraft(state.mockCatView || state.mockTab || 'reading'),
-    isNew: !def
-  };
+  const draft = def ? JSON.parse(JSON.stringify(def)) : mockNewDraft(state.mockCatView || state.mockTab || 'reading');
+  if (mockCat(draft.category).key === 'writing' && !(Array.isArray(draft.tasks) && draft.tasks.length)) {
+    draft.tasks = mockWriteTasks(draft).map(function (tk) { return Object.assign({}, tk); });
+  }
+  state.mockBuilder = { draft: draft, isNew: !def };
   render();
   const el = $('#screen');
   if (el) el.scrollTop = 0;
@@ -13938,7 +14010,7 @@ function mockBuilderSave() {
     if (!def.mediaUrl) { toast(t('Audio yoki video yuklang'), 'error'); return; }
     if (!String(def.script || '').trim()) { toast(t('Podcast matnini kiriting'), 'error'); return; }
     valid = true;
-  } else if (c.key === 'writing') valid = !!def.prompt;
+  } else if (c.key === 'writing') valid = mockWriteTasks(def).some(function (tk) { return !!String(tk.prompt || '').trim(); });
   else if (c.key === 'speaking') valid = def.questions.some(function (q) { return !!q.text; });
   else if (c.key === 'reading') valid = def.parts.some(function (p) { return p.questions.some(mockQuestionValid); });
   else if (c.key === 'listening') valid = def.tasks.some(function (tk) { return tk.questions.some(mockQuestionValid); });
@@ -14734,9 +14806,14 @@ document.addEventListener('input', function (e) {
     if (wc) wc.textContent = String(mockWordCount(val));
     return;
   }
-  if (ta.id !== 'mock-writing') return;
-  if (state.mockRun) state.mockRun.text = String(ta.value || '');
-  const el = document.getElementById('mock-word-count');
+  const writeTid = ta.getAttribute ? ta.getAttribute('data-mock-write') : '';
+  if (!writeTid) return;
+  if (state.mockRun) {
+    state.mockRun.texts = state.mockRun.texts || {};
+    state.mockRun.texts[writeTid] = String(ta.value || '');
+  }
+  let el = document.getElementById('mock-word-count-' + writeTid);
+  if (!el && document.querySelector('[data-mock-write]') === ta) el = document.getElementById('mock-word-count');
   if (el) el.textContent = String(mockWordCount(ta.value));
 });
 
@@ -15435,6 +15512,19 @@ document.addEventListener('click', function (e) {
       render();
     },
     'mock-b-del-task': function () {
+      if (!state.mockBuilder) return;
+      const list = state.mockBuilder.draft.tasks || [];
+      if (list.length > 1) list.splice(Number(btn.getAttribute('data-path')), 1);
+      else toast(t('Kamida bitta topshiriq kerak'), 'error');
+      render();
+    },
+    'mock-b-add-wtask': function () {
+      if (!state.mockBuilder) return;
+      const list = state.mockBuilder.draft.tasks = state.mockBuilder.draft.tasks || [];
+      list.push(mockNewWriteTask(list.length));
+      render();
+    },
+    'mock-b-del-wtask': function () {
       if (!state.mockBuilder) return;
       const list = state.mockBuilder.draft.tasks || [];
       if (list.length > 1) list.splice(Number(btn.getAttribute('data-path')), 1);

@@ -3290,6 +3290,44 @@ html[data-theme="dark"] .mock-tab.is-active { color: #fff; }
 .mock-add-opt { display: inline-flex; align-items: center; gap: 4px; }
 .mock-file-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .mock-file-row input[type="file"] { font-size: 11.5px; max-width: 100%; }
+/* Fayl tanlash — alohida ajralib turadigan tugma */
+.mock-file-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border: 1px dashed var(--accent);
+  border-radius: 10px;
+  color: var(--accent);
+  background: rgba(79, 70, 229, 0.06);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.mock-file-btn:hover { background: rgba(79, 70, 229, 0.12); }
+.mock-file-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mock-file-btn input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.mock-file-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+  word-break: break-word;
+}
+html[data-theme="dark"] .mock-file-btn { background: rgba(129, 140, 248, 0.14); }
 .mock-builder-img { max-width: 220px; margin: 0; }
 .mock-audio { display: block; width: 100%; max-width: 320px; margin-top: 8px; }
 .mock-listen-img { max-width: 320px; }

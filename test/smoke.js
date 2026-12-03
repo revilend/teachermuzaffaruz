@@ -1960,6 +1960,28 @@ const regroupedDef = (JSON.parse(win.localStorage.getItem('et_mock_defs')) || []
 check(regroupedDef.groupIds.indexOf('g1') >= 0 && regroupedDef.groupIds.indexOf('g2') >= 0,
   'mock ustoz: tahrirlashda qo‘shimcha guruh biriktirildi (g1 + g2)');
 
+/* Builder: Writing — «Task qo'shish» tugmasi va alohida fayl tanlash tugmasi */
+click('[data-act="mock-cat-back"]');
+click('[data-act="mock-cat-open"][data-cat="writing"]');
+clickAct('mock-add');
+check(!!q('[data-act="mock-b-add-wtask"]') && qa('[data-mb^="tasks."][data-mb$=".prompt"]').length === 1,
+  'mock builder writing: bitta Task va “Task qo‘shish” tugmasi');
+clickAct('mock-b-add-wtask');
+check(qa('[data-mb^="tasks."][data-mb$=".prompt"]').length === 2 &&
+      qa('.mock-build-part').length === 2,
+  'mock builder writing: “Task qo‘shish” yangi Task 2 ni ochadi');
+check(!!q('.mock-file-btn input[type="file"][data-mb-file="tasks.0.fileUrl"]'),
+  'mock builder writing: fayl tanlash alohida tugma sifatida ajratilgan');
+setVal('[data-mb="title"]', 'Writing Tasks Test');
+setVal('[data-mb="tasks.0.prompt"]', 'Describe your favourite place.');
+setVal('[data-mb="tasks.1.prompt"]', 'Write about your daily routine.');
+clickAct('mock-save');
+const wTasksDef = (JSON.parse(win.localStorage.getItem('et_mock_defs')) || [])
+  .filter(d => d.title === 'Writing Tasks Test')[0];
+check(!!wTasksDef && wTasksDef.tasks.length === 2 &&
+      wTasksDef.tasks[1].prompt === 'Write about your daily routine.',
+  'mock builder writing: ikkita topshiriq alohida saqlandi');
+
 /* Natijani o‘chirish (Results bo‘limidagi kartalarda) */
 click('[data-act="mock-cat-back"]');
 clickAct('mock-results-open');
