@@ -423,7 +423,9 @@ check(q('#password-input').value === '', 'login: noto\'g\'ri parol tozalanadi');
 await loginAs('m_amirov', '123');
 check(text().includes('Xush kelibsiz') && text().includes('Muzaffar Amirov'), 'ustoz: dashboard salomi "Xush kelibsiz, Muzaffar Amirov!"');
 check(q('#app-header').textContent.includes('Muzaffar Amirov'), 'ustoz: headerda "Muzaffar Amirov" brendi');
-check(navLabels().length === 10, 'ustoz: 10 ta nav tabi (' + navLabels().join(', ') + ')');
+check(navLabels().length === 12, 'ustoz: 12 ta nav tabi (' + navLabels().join(', ') + ')');
+check(navLabels().slice(4, 8).join(',') === "To'lov,Mock testlar,Manbalar,Filmlar",
+  "ustoz: Mock, Manbalar va Filmlar navda To'lovdan keyin turadi");
 
 /* --- Vektor ikonka tizimi: barcha emoji o'rniga SVG badge'lar --- */
 check(qa('.quick-grid .quick-ico').length === 12, 'icon: TEZ AMALLAR gridida 12 ta ikonka badge');
@@ -3909,7 +3911,7 @@ await (async () => {
         text().includes('Speaking Assessment (@uzbekspeakingcheckbot)'),
     'i18n EN: 3 karta sarlavhalari inglizcha');
   await loginAs('m_amirov', '123');
-  check(navLabels().join(',') === 'Home,Students,Homework,Submissions,Mock Tests,Payments,Grades,Attendance,Speaking,Profile',
+  check(navLabels().join(',') === 'Home,Students,Homework,Submissions,Payments,Mock Tests,Resources,Movies,Grades,Attendance,Speaking,Profile',
     'i18n: ustoz nav EN tilida');
   check(q('#app-header').textContent.includes('Home'),
     'i18n: header bo‘lim nomi EN (Home)');
@@ -3944,7 +3946,7 @@ await (async () => {
 
   /* UZ ga qaytarish */
   click('[data-act="toggle-lang"]');
-  check(navLabels().join(',') === "Bosh,O'quvchi,Uyga vazifalar,Topshiriqlar,Mock testlar,To'lov,Baholar,Davomat,Speaking,Profil",
+  check(navLabels().join(',') === "Bosh,O'quvchi,Uyga vazifalar,Topshiriqlar,To'lov,Mock testlar,Manbalar,Filmlar,Baholar,Davomat,Speaking,Profil",
     "i18n: UZ ga qaytish — nav o'zbekcha qoldi");
   check(q('.week-nav-bar').textContent.includes('Oldingi hafta'),
     'i18n: hafta tugmalari UZ ga qaytdi');

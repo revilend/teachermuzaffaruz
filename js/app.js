@@ -4344,6 +4344,7 @@ function getLang() { return store.get('app_lang', 'uz'); }
 /* Mock Tests — ingliz tarjimalari */
 Object.assign(I18N_EN, {
   'Mock testlar': 'Mock Tests',
+  'Manbalar': 'Resources',
   'Mock testlar natijalari': 'Mock test results',
   '6 bo‘lim: Reading, Listening, Writing, Speaking, Grammar va Vocabulary. Har bir bo‘lim yakunida ball, CEFR va izohlar ko‘rinadi.':
     'Six sections: Reading, Listening, Writing, Speaking, Grammar and Vocabulary. Each section ends with a score, a CEFR level and explanations.',
@@ -4956,8 +4957,10 @@ function navItems() {
       ['students', t("O'quvchi"), ICON.students],
       ['homework', t('Uyga vazifalar'), ICON.bookOpen],
       ['submissions', t('Topshiriqlar'), ICON.clipboardCheck],
-      ['mock', t('Mock testlar'), ICON.gradCap],
       ['payments', t("To'lov"), ICON.star],
+      ['mock', t('Mock testlar'), ICON.gradCap],
+      ['resources', t('Manbalar'), ICON.folder],
+      ['movies', t('Filmlar'), ICON.video],
       ['grades', t('Baholar'), ICON.grades],
       ['attendance', t('Davomat'), ICON.cal],
       ['speaking', t('Speaking'), ICON.mic],
