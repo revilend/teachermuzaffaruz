@@ -531,13 +531,21 @@ check(quickOrder.indexOf('resources') >= 0 && quickOrder.indexOf('movies') >= 0,
   const resNotice = cloudStub.db.telegram_outbox.filter(r => /YANGI FOYDALI MANBA/.test(r.text || ''));
   check(resNotice.length >= 1 && resNotice.every(r => r.status === 'pending'),
     'library: manba yuklanganda o‘quvchi telegram botiga xabar navbatga qo‘yildi');
-  check(!!q('[data-lib-act="groups-resource"]') && qa('.lib-card-groups .chip-class').length === 1,
-    'library: manba kartasida guruh chipi va “Guruhlar” tugmasi bor');
+  check(!!q('[data-lib-act="groups-resource"]') && !!q('.lib-group-names') &&
+        q('.lib-group-names').hidden === true && !!q('[data-lib-act="edit-resource"]'),
+    'library: kartada guruh nomlari yashirin, “Guruhlar” va tahrirlash tugmalari bor');
   click('[data-lib-act="groups-resource"]');
-  check(!!q('#lib-groups-form') && qa('#lib-groups-form input[type="checkbox"]').length === 1 &&
+  check(q('.lib-group-names').hidden === false && qa('.lib-group-names .chip-class').length === 1,
+    'library: “Guruhlar” bosilganda guruh nomi ko‘rinadi');
+  click('[data-lib-act="groups-resource"]');
+  check(q('.lib-group-names').hidden === true,
+    'library: “Guruhlar” qayta bosilganda guruh nomlari yana yashiriladi');
+  click('[data-lib-act="edit-resource"]');
+  check(!!q('#lib-edit-title') && q('#lib-edit-title').value === 'Grammar qo‘llanma' &&
+        qa('#lib-groups-form input[type="checkbox"]').length === 1 &&
         qa('#lib-groups-form input[type="checkbox"]')[0].checked,
-    'library: guruhlar modalida mavjud guruh belgilangan holda ko‘rinadi');
-  click('[data-lib-act="save-groups"]');
+    'library: tahrirlash modalida nom va mavjud guruh belgilangan holda ko‘rinadi');
+  click('[data-lib-act="save-edit"]');
   check(await untilLib(() => q('#modal-overlay') && q('#modal-overlay').hidden === true, 6000),
     'library: o‘zgarishsiz saqlash modalni yopadi');
   check(cloudStub.db.library_resources.length === 1,
@@ -843,13 +851,13 @@ check(q('#toast').textContent.includes('Guruh yangilandi'), "tahrirlash: success
 forceNav('resources');
 const addGrp = JSON.parse(win.localStorage.getItem('et_groups')).filter(g => g.name === 'Vaqtli Guruh')[0];
 const resRowsBeforeShare = cloudStub.db.library_resources.length;
-click('[data-lib-act="groups-resource"]');
+click('[data-lib-act="edit-resource"]');
 check(qa('#lib-groups-form input[type="checkbox"]').length === 2 &&
       qa('#lib-groups-form input[type="checkbox"]').filter(i => i.checked).length === 1,
-  'library: guruhlar modalida yangi repetitorlik guruhi ham taklif qilinadi');
+  'library: tahrirlash modalida yangi repetitorlik guruhi ham taklif qilinadi');
 const addGrpBox = qa('#lib-groups-form input').filter(i => i.value === addGrp.id)[0];
 addGrpBox.checked = true;
-click('[data-lib-act="save-groups"]');
+click('[data-lib-act="save-edit"]');
 check(await untilLib(() => q('#modal-overlay') && q('#modal-overlay').hidden === true, 8000),
   'library: guruh qo‘shilgach modal yopildi');
 const addGrpSynced = JSON.parse(win.localStorage.getItem('et_groups')).filter(g => g.name === 'Vaqtli Guruh')[0];
@@ -859,26 +867,28 @@ check(sharedRows.length === 1 && !!sharedRows[0].title &&
   'library: manba keyinchalik qo‘shilgan guruhga fayllari bilan nusxalandi');
 check(cloudStub.db.library_resources.length === resRowsBeforeShare + 1,
   'library: mavjud guruh takrorlanmadi — faqat bitta yangi qator yozildi');
-check(qa('.lib-card-groups .chip-class').length >= 2,
-  'library: manba kartasida ikkala guruh chipi ko‘rinadi');
+check(qa('.lib-group-names .chip-class').length >= 2,
+  'library: manba kartasida ikkala guruh chipi mavjud (Guruhlar bosilganda ko‘rinadi)');
 
 /* --- Film: keyinchalik yangi guruhga qo'shish --- */
 forceNav('movies');
 const movRowsBeforeShare = cloudStub.db.library_movies.length;
-click('[data-lib-act="groups-movie"]');
-check(qa('#lib-groups-form input[type="checkbox"]').length === 2,
-  'library: film guruhlari modalida ham yangi repetitorlik guruhi ko‘rinadi');
+const movCardTitle = qa('.lib-card-head strong')[0].textContent.trim();
+click('[data-lib-act="edit-movie"]');
+check(qa('#lib-groups-form input[type="checkbox"]').length === 2 &&
+      !!q('#lib-edit-title') && q('#lib-edit-title').value === movCardTitle,
+  'library: film tahrirlash modalida ham yangi repetitorlik guruhi ko‘rinadi');
 const movGrpBox = qa('#lib-groups-form input').filter(i => i.value === addGrp.id)[0];
 movGrpBox.checked = true;
-click('[data-lib-act="save-groups"]');
+click('[data-lib-act="save-edit"]');
 check(await untilLib(() => q('#modal-overlay') && q('#modal-overlay').hidden === true, 8000),
   'library: film guruhlari saqlandi');
 const sharedMovies = cloudStub.db.library_movies.filter(r => String(r.group_id) === String(addGrpSynced.dbId));
 check(cloudStub.db.library_movies.length === movRowsBeforeShare + 1 && sharedMovies.length === 1 &&
       !!sharedMovies[0].video_url,
   'library: film yangi guruhga video havolasi bilan nusxalandi');
-check(qa('.lib-card-groups .chip-class').length >= 2,
-  'library: film kartasida ikkala guruh chipi ko‘rinadi');
+check(qa('.lib-group-names .chip-class').length >= 2,
+  'library: film kartasida ikkala guruh chipi mavjud (Guruhlar bosilganda ko‘rinadi)');
 
 forceNav('students');
 if (q('[data-act="filter-group-all"]')) clickAct('filter-group-all');

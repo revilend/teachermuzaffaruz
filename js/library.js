@@ -51,7 +51,8 @@
       alert: '<path d="M12 4l9 16H3zM12 10v4M12 17h.01"/>',
       eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
       groups: '<circle cx="9" cy="8" r="3.2"/><path d="M3.2 20c0-3.2 2.6-5.4 5.8-5.4s5.8 2.2 5.8 5.4"/><circle cx="17.3" cy="9.3" r="2.3"/><path d="M16.5 14.7c2.7.1 4.6 2.3 4.6 4.6"/>',
-      checkCircle: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.7"/>'
+      checkCircle: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.7"/>',
+      edit: '<path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13.5 6.5l3 3"/>'
     };
     return '<svg class="lib-ico" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || paths.folder) + '</svg>';
   }
@@ -554,10 +555,14 @@
       '    <div class="col">\n' +
       '      <strong>' + esc(share.title) + '</strong>\n' +
       '    </div>\n' +
-      '    <button type="button" class="btn btn-xs danger" data-lib-act="del-resource" data-id="' + esc(primary.id) + '" aria-label="' + esc(t("O'chirish")) + '">' + libIco('trash', 14) + '</button>\n' +
+      '    <div class="lib-card-actions">\n' +
+      '      <button type="button" class="btn btn-xs ghost" data-lib-act="edit-resource" data-id="' + esc(primary.id) + '" aria-label="' + esc(t('Tahrirlash')) + '">' + libIco('edit', 14) + '</button>\n' +
+      '      <button type="button" class="btn btn-xs danger" data-lib-act="del-resource" data-id="' + esc(primary.id) + '" aria-label="' + esc(t("O'chirish")) + '">' + libIco('trash', 14) + '</button>\n' +
+      '    </div>\n' +
       '  </div>\n' +
-      '  <div class="lib-card-groups">' + libGroupsChips(share) +
-      '    <button type="button" class="btn btn-xs ghost" data-lib-act="groups-resource" data-id="' + esc(primary.id) + '">' + libIco('groups', 13) + ' ' + t('Guruhlar') + '</button>\n' +
+      '  <div class="lib-card-groups">' +
+      '    <div class="lib-group-names" hidden>' + libGroupsChips(share) + '</div>\n' +
+      '    <button type="button" class="btn btn-xs ghost" data-lib-act="groups-resource" data-id="' + esc(primary.id) + '" aria-expanded="false">' + libIco('groups', 13) + ' ' + t('Guruhlar') + '</button>\n' +
       '  </div>\n' +
       '  <div class="muted small">' + files.length + ' ta fayl · ' + fmtDMY(String(share.createdAt || '').slice(0, 10)) + '</div>\n' +
       '  <div class="lib-file-list">' + files.map(fileRowHTML).join('') + '</div>\n' +
@@ -578,10 +583,14 @@
       '    <div class="col">\n' +
       '      <strong>' + esc(share.title) + '</strong>\n' +
       '    </div>\n' +
-      '    <button type="button" class="btn btn-xs danger" data-lib-act="del-movie" data-id="' + esc(m.id) + '" aria-label="' + esc(t("O'chirish")) + '">' + libIco('trash', 14) + '</button>\n' +
+      '    <div class="lib-card-actions">\n' +
+      '      <button type="button" class="btn btn-xs ghost" data-lib-act="edit-movie" data-id="' + esc(m.id) + '" aria-label="' + esc(t('Tahrirlash')) + '">' + libIco('edit', 14) + '</button>\n' +
+      '      <button type="button" class="btn btn-xs danger" data-lib-act="del-movie" data-id="' + esc(m.id) + '" aria-label="' + esc(t("O'chirish")) + '">' + libIco('trash', 14) + '</button>\n' +
+      '    </div>\n' +
       '  </div>\n' +
-      '  <div class="lib-card-groups">' + libGroupsChips(share) +
-      '    <button type="button" class="btn btn-xs ghost" data-lib-act="groups-movie" data-id="' + esc(m.id) + '">' + libIco('groups', 13) + ' ' + t('Guruhlar') + '</button>\n' +
+      '  <div class="lib-card-groups">' +
+      '    <div class="lib-group-names" hidden>' + libGroupsChips(share) + '</div>\n' +
+      '    <button type="button" class="btn btn-xs ghost" data-lib-act="groups-movie" data-id="' + esc(m.id) + '" aria-expanded="false">' + libIco('groups', 13) + ' ' + t('Guruhlar') + '</button>\n' +
       '  </div>\n' +
       '  <div class="row between lib-movie-meta">\n' +
       '    <span class="muted small">' + fmtDMY(String(share.createdAt || '').slice(0, 10)) + '</span>\n' +
@@ -840,6 +849,106 @@
       if (btn) btn.disabled = false;
       libShowError("Yuklab bo'lmadi: " + libErrText(e));
     }
+  }
+
+  /* ---------------- ustoz: manba/filmni tahrirlash ---------------- */
+  function openEditModal(kind, id) {
+    if (!isTeacher()) { toast("Ruxsat yo'q", 'error'); return; }
+    var list = kind === 'movie' ? moviesAll() : resourcesAll();
+    var row = list.filter(function (x) { return x.id === id; })[0];
+    if (!row) return;
+    var cur = shareGroupIds(shareRows(kind, row));
+    var groups = tutoringGroups();
+    if (!groups.length) { toast("Repititorlik guruhi topilmadi", 'error'); return; }
+    openModal(
+      '<div class="modal-head">\n' +
+      '  <h3>' + libIco('edit', 17) + ' ' + t('Tahrirlash') + '</h3>\n' +
+      '  <button type="button" class="icon-btn" data-act="close-modal" aria-label="' + esc(t('Yopish')) + '">✕</button>\n' +
+      '</div>\n' +
+      '<label class="field-label" for="lib-edit-title">' + t(kind === 'movie' ? 'Film nomi' : 'Nomi') + '</label>\n' +
+      '<input class="input" id="lib-edit-title" type="text" value="' + esc(row.title) + '" />\n' +
+      '<label class="field-label" style="margin-top:8px">' + t('Guruhlar') + '</label>\n' +
+      '<div class="lib-group-list" id="lib-groups-form">' + groups.map(function (g) {
+        var checked = cur.indexOf(String(g.id)) >= 0;
+        return '<label class="lib-group-opt"><input type="checkbox" value="' + esc(g.id) + '"' + (checked ? ' checked' : '') + ' /> ' +
+          '<span class="lib-group-opt-name">' + esc(g.name) + '</span>' +
+          '<span class="muted small">' + groupStudents(g.id).length + ' ' + t("o'quvchi") + '</span></label>';
+      }).join('') + '</div>\n' +
+      '<div class="field-error" id="lib-groups-error"></div>\n' +
+      '<div class="modal-actions">\n' +
+      '  <button type="button" class="btn btn-ghost" data-act="close-modal">' + t('Bekor qilish') + '</button>\n' +
+      '  <button type="button" class="btn btn-primary" data-lib-act="save-edit" data-kind="' + esc(kind) + '" data-id="' + esc(row.id) + '">' + libIco('checkCircle', 15) + ' ' + t('Saqlash') + '</button>\n' +
+      '</div>'
+    );
+  }
+
+  /* Nomi o'zgarsa barcha guruh nusxalarida bir xil saqlanadi */
+  async function renameShare(kind, row, title) {
+    var rows = shareRows(kind, row);
+    var c = libClient();
+    if (!c) throw new Error("Baza bilan aloqa yo'q");
+    var mode = await libStoreMode(c);
+    var table = kind === 'movie' ? 'library_movies' : 'library_resources';
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r.dbId == null) continue;
+      if (mode === 'kv') {
+        var key = (kind === 'movie' ? KV.mov : KV.res) + r.dbId;
+        var raw = (await libKvGet(c, key)) || { id: key.slice(4), group_id: r.groupId, created_at: r.createdAt };
+        raw.title = title;
+        if (kind === 'movie') {
+          raw.video_url = raw.video_url || r.videoUrl;
+          raw.video_name = raw.video_name || r.videoName || '';
+        } else {
+          raw.files = raw.files || r.files || [];
+        }
+        await libKvPut(c, key, raw);
+      } else {
+        var res = await c.from(table).update({ title: title }).eq('id', r.dbId);
+        if (res && res.error) throw res.error;
+      }
+    }
+    var ids = {};
+    rows.forEach(function (x) { ids[x.id] = 1; });
+    var all = (kind === 'movie' ? moviesAll() : resourcesAll()).map(function (x) {
+      if (!ids[x.id]) return x;
+      var nx = {};
+      for (var k in x) nx[k] = x[k];
+      nx.title = title;
+      return nx;
+    });
+    writeList(kind === 'movie' ? KEYS.movies : KEYS.resources, all);
+  }
+
+  async function saveEdit(kind, id) {
+    if (!isTeacher()) { toast("Ruxsat yo'q", 'error'); return; }
+    var row = (kind === 'movie' ? moviesAll() : resourcesAll()).filter(function (x) { return x.id === id; })[0];
+    if (!row) return;
+    var titleInp = $('#lib-edit-title');
+    var title = String((titleInp && titleInp.value) || '').trim();
+    if (!title) { libShowError("Nomi bo'sh bo'lmasin"); return; }
+    var checked = [];
+    var form = $('#lib-groups-form');
+    if (form) {
+      Array.prototype.forEach.call(form.querySelectorAll('input[type="checkbox"]'), function (box) {
+        if (box.checked) checked.push(box.value);
+      });
+    }
+    if (!checked.length) { libShowError("Kamida bitta guruhni tanlang"); return; }
+    var cur = shareGroupIds(shareRows(kind, row)).slice().sort().join(',');
+    var next = checked.slice().sort().join(',');
+    var btn = $('[data-lib-act="save-edit"]');
+    if (btn) btn.disabled = true;
+    try {
+      if (title !== row.title) await renameShare(kind, row, title);
+    } catch (e) {
+      if (btn) btn.disabled = false;
+      libShowError("Saqlab bo'lmadi: " + libErrText(e));
+      return;
+    }
+    if (cur === next) { closeModal(); render(); toast('Saqlandi ✓'); return; }
+    if (btn) btn.disabled = false;
+    await saveGroups(kind, id, checked);
   }
 
   /* ---------------- ustoz: guruhlarni keyin qo'shish ---------------- */
@@ -1765,8 +1874,23 @@
     var act = b.getAttribute('data-lib-act');
     var id = b.getAttribute('data-id') || '';
     if (act === 'add-resource') { e.preventDefault(); openResourceModal(); }
-    else if (act === 'groups-resource') { e.preventDefault(); openGroupsModal('resource', id); }
-    else if (act === 'groups-movie') { e.preventDefault(); openGroupsModal('movie', id); }
+    else if (act === 'groups-resource' || act === 'groups-movie') {
+      e.preventDefault();
+      var card = b.closest ? b.closest('.lib-card') : null;
+      var names = card ? card.querySelector('.lib-group-names') : null;
+      if (names) {
+        var willOpen = names.hasAttribute('hidden');
+        if (willOpen) names.removeAttribute('hidden');
+        else names.setAttribute('hidden', '');
+        b.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      }
+    }
+    else if (act === 'edit-resource') { e.preventDefault(); openEditModal('resource', id); }
+    else if (act === 'edit-movie') { e.preventDefault(); openEditModal('movie', id); }
+    else if (act === 'save-edit') {
+      e.preventDefault();
+      saveEdit(b.getAttribute('data-kind') || 'resource', id);
+    }
     else if (act === 'save-groups') {
       e.preventDefault();
       var kind = b.getAttribute('data-kind') || 'resource';
@@ -1870,7 +1994,10 @@
       "o'quvchi": 'students',
       'Barcha fayllarni yuklab olish': 'Download all files',
       'Yuklab olish': 'Download',
-      'Kamida bitta guruhni tanlang': 'Choose at least one group'
+      'Kamida bitta guruhni tanlang': 'Choose at least one group',
+      'Tahrirlash': 'Edit',
+      'Saqlandi ✓': 'Saved ✓',
+      "Nomi bo'sh bo'lmasin": 'Title must not be empty'
     });
   }
 
@@ -1890,6 +2017,7 @@
     shareRows: shareRows,
     shareGroups: shareGroupIds,
     openGroupsModal: openGroupsModal,
+    openEditModal: openEditModal,
     saveGroups: saveGroups,
     downloadFile: libDownload,
     deleteCloudFile: deleteCloudFile,
