@@ -4445,6 +4445,52 @@ Object.assign(I18N_EN, {
     'The countdown starts when the student presses Start. 0 — no time limit.',
   'Yozish vaqti': 'Writing time',
   'daqiqa': 'min',
+  'soniya': 'sec',
+  'Gapirish vaqti': 'Speaking time',
+  'Gapirish vaqti (daqiqa va soniya)': 'Speaking time (minutes and seconds)',
+  'vaqt tugaguncha yozishni to‘xtatib bo‘lmaydi': 'you cannot stop the recording until the time is up',
+  'Vaqt tugaguncha yozishni to‘xtatib bo‘lmaydi': 'You cannot stop the recording until the time is up',
+  'Vaqt tugaguncha yozishni to‘xtatib bo‘lmaydi — yozuv o‘zi yakunlanadi':
+    'You cannot stop the recording until the time is up — it finishes automatically',
+  'O‘quvchi shu vaqt davomida gapiradi va vaqt tugaguncha yozishni to‘xtata olmaydi. 0:00 — vaqt cheklanmagan.':
+    'The student speaks for this time and cannot stop the recording before it ends. 0:00 — no time limit.',
+  'Tayyorlanish vaqti': 'Preparation time',
+  'Tayyorlanish vaqti (daqiqa va soniya)': 'Preparation time (minutes and seconds)',
+  'Tayyorlanish': 'Preparation',
+  'Gapirish': 'Speaking',
+  'cheklanmagan': 'unlimited',
+  'O‘quvchi savolni shu vaqt davomida o‘qib oladi va tayyorlanadi (yashil sanoq). 0:00 — tayyorlanish vaqti yo‘q.':
+    'The student reads the question and prepares during this time (green countdown). 0:00 — no preparation time.',
+  'Savolni o‘qib oling — vaqt tugagach yozuv avtomatik boshlanadi':
+    'Read the question — recording starts automatically when the time is up',
+  'Tayyorlanish vaqti — savolni o‘qib oling': 'Preparation time — read the question',
+  'Tayyorlanish vaqti tugagach yozuv avtomatik boshlanadi, gapirish vaqti tugagach keyingi savolga o‘tiladi. Savollar orasida 3 soniya pauza bo‘ladi va barcha javoblar bitta video bo‘lib ustozga yuboriladi.':
+    'Recording starts automatically when preparation ends, and the next question starts when speaking time ends. There is a 3 second pause between questions, and all answers are sent to the teacher as one video.',
+  'Ko‘z nazorati va 3 ogohlantirish qoidasi saqlanadi. Savol bekor qilinsa, faqat o‘sha savol qaytadan boshlanadi.':
+    'Eye contact and the 3-warning rule still apply. If a question is cancelled, only that question starts over.',
+  'Saqlangan savollar': 'Saved questions',
+  'Qaytadan boshlash': 'Start over',
+  'Davom ettirish': 'Continue',
+  'Kameraga qarang — yozuv tez orada boshlanadi': 'Look at the camera — recording starts shortly',
+  'Keyingi savolga {s} soniya': 'Next question in {s} seconds',
+  'Keyingi savol boshlandi': 'Next question started',
+  'Savol yakunlandi — pauza': 'Question finished — short break',
+  'Savolni yakunlash': 'Finish question',
+  'Savol bekor qilindi — shu savol qaytadan boshlanadi':
+    'Question cancelled — this question starts over',
+  'Yozuv bo‘sh chiqdi — savol qaytadan boshlanadi':
+    'The recording came out empty — this question starts over',
+  'Video saqlanmoqda...': 'Saving the video...',
+  'Videoni yuklab bo‘lmadi — internetni tekshirib, qayta urinib ko‘ring':
+    'Could not upload the video — check your connection and try again',
+  'Videoni yuklab bo‘lmadi — «Yopish»ni bosib qaytadan urinib ko‘ring':
+    'Could not upload the video — press Close and try again',
+  'Speaking mock muvaffaqiyatli saqlandi.': 'Speaking mock saved successfully.',
+  'Mock natijangizni ustozga yuboring.': 'Send your mock result to the teacher.',
+  'Videolar': 'Videos',
+  'Speaking mock muvaffaqiyatli saqlandi': 'Speaking mock saved successfully',
+  'Mock natijangiz ustozga yuborildi': 'Your mock result was sent to the teacher',
+  'Bitta videoda — savollar ketma-ket ijro etiladi': 'One video — questions play in order',
   'Vaqt tugagach yozish bloklanadi va javob ustozga avtomatik yuboriladi':
     'When time runs out, writing is locked and the answer is sent to the teacher automatically',
   'Vaqt tugadi — yozish bloklandi': 'Time is up — writing is locked',
@@ -9295,6 +9341,237 @@ function speakRecTimer(ms) {
   const total = Math.max(0, Math.round(ms / 1000));
   el.textContent = String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
 }
+/* Speaking mock: ustoz belgilagan vaqtning teskari sanoqi */
+function speakRecLimit(sec) {
+  const box = speakRecQ('#speak-rec-limit');
+  const el = speakRecQ('#speak-rec-limit-val');
+  const left = Math.max(0, Math.round(Number(sec) || 0));
+  if (el) el.textContent = mockFmtClock(left);
+  if (box) box.classList.toggle('is-low', left <= 10);
+}
+
+/* --- Speaking mock: savollar orasidagi 3 sekundlik pauza --- */
+const MOCK_SPEAK_PAUSE_SEC = 3;
+
+function speakSessionQ() {
+  const s = speakRec && speakRec.session;
+  if (!s) return null;
+  return s.questions[s.idx] || null;
+}
+function speakSessionPaintQ() {
+  const s = speakRec && speakRec.session;
+  if (!s) return;
+  const q = speakSessionQ();
+  const step = speakRecQ('#speak-rec-q-step');
+  const txt = speakRecQ('#speak-rec-q-text');
+  if (step) step.textContent = t('Savol') + ' ' + (s.idx + 1) + ' / ' + s.questions.length;
+  if (txt) txt.textContent = q ? String(q.text || '') : '';
+  /* Vaqt belgilanmagan savolni o‘quvchi o‘zi yakunlay oladi */
+  const next = speakRecQ('#speak-rec-next');
+  if (next) next.hidden = !(q && !mockSpeakSec(q));
+}
+function speakSessionTimerStart() {
+  const s = speakRec && speakRec.session;
+  if (!s) return;
+  clearInterval(s.tickId);
+  s.tickId = setInterval(speakSessionTick, 200);
+}
+function speakSessionTimerStop() {
+  if (speakRec && speakRec.session) {
+    clearInterval(speakRec.session.tickId);
+    speakRec.session.tickId = 0;
+  }
+}
+function speakSessionTick() {
+  const s = speakRec && speakRec.session;
+  if (!s) return;
+  const now = Date.now();
+  if (s.phase === 'prep') {
+    const left = Math.max(0, Math.ceil((s.prepUntil - now) / 1000));
+    const prepVal = speakRecQ('#speak-rec-prep-val');
+    if (prepVal) prepVal.textContent = mockFmtClock(left);
+    const prepBox = speakRecQ('#speak-rec-prep');
+    if (prepBox) prepBox.classList.toggle('is-low', left <= 3);
+    if (left <= 0) {
+      s.prepUntil = 0;
+      speakSessionRecord();
+    }
+    return;
+  }
+  if (s.phase === 'pause') {
+    const left = Math.max(0, Math.ceil((s.pauseUntil - now) / 1000));
+    const txt = speakRecQ('#speak-rec-pause-text');
+    if (txt) {
+      txt.textContent = left > 0
+        ? t('Keyingi savolga {s} soniya').replace('{s}', String(left))
+        : t('Keyingi savol boshlandi');
+    }
+    if (left <= 0) {
+      s.pauseUntil = 0;
+      s.phase = 'idle';
+      if (s.idx + 1 < s.questions.length) speakSessionStart(s.idx + 1);
+      else speakSessionFinish();
+    }
+  }
+}
+/* Savol bosqichi: tayyorlanish sanoqi (yashil) → yozuv */
+function speakSessionStart(idx) {
+  const s = speakRec && speakRec.session;
+  if (!s || !s.questions.length) return;
+  s.idx = Math.max(0, Math.min(s.questions.length - 1, Number(idx) || 0));
+  s.phase = 'prep';
+  s.pauseUntil = 0;
+  const q = speakSessionQ();
+  const prep = mockSpeakPrepSec(q);
+  speakSessionPaintQ();
+  const prepBox = speakRecQ('#speak-rec-prep');
+  const prepVal = speakRecQ('#speak-rec-prep-val');
+  const pause = speakRecQ('#speak-rec-pause');
+  const limitBox = speakRecQ('#speak-rec-limit');
+  const limitNote = speakRecQ('#speak-rec-limit-note');
+  if (pause) pause.hidden = true;
+  if (limitBox) limitBox.hidden = true;
+  if (limitNote) limitNote.hidden = true;
+  if (prepBox) { prepBox.hidden = !prep; prepBox.classList.remove('is-low'); }
+  if (prepVal) prepVal.textContent = mockFmtClock(prep);
+  speakRecWarn(false);
+  speakRecRing('good');
+  speakRecTimer(0);
+  if (prep) {
+    s.prepUntil = Date.now() + prep * 1000;
+    speakRecStatus(t('Tayyorlanish vaqti — savolni o‘qib oling'), 'prep');
+    speakSessionTimerStart();
+  } else {
+    s.prepUntil = 0;
+    speakSessionRecord();
+  }
+}
+/* Yozuvni boshlash: yuz ko‘rinmaguncha kutamiz, keyin avtomatik yozamiz */
+function speakSessionRecord() {
+  const s = speakRec && speakRec.session;
+  if (!s) return;
+  s.phase = 'record';
+  speakSessionTimerStop();
+  const prepBox = speakRecQ('#speak-rec-prep');
+  const pause = speakRecQ('#speak-rec-pause');
+  if (prepBox) { prepBox.hidden = true; prepBox.classList.remove('is-low'); }
+  if (pause) pause.hidden = true;
+  if (!speakRec || speakRec.mode !== 'ready') return;
+  const q = speakSessionQ();
+  speakRec.limitSec = mockSpeakSec(q);
+  const go = function (tries) {
+    if (!speakRec || speakRec.session !== s || s.phase !== 'record') return;
+    if (speakRec.mode !== 'ready') return;
+    if (speakRec.landmarker && speakRec.away) {
+      speakRecStatus(t('Kameraga qarang — yozuv tez orada boshlanadi'), 'warn');
+      speakRecRing('bad');
+      if (tries < 40) setTimeout(function () { go(tries + 1); }, 500);
+      return;
+    }
+    startSpeakRecording();
+  };
+  go(0);
+}
+/* Savol bekor qilindi (3 ogohlantirish/timeout/bo‘sh yozuv) — shu savol qaytadan boshlanadi */
+function speakSessionRetry(message) {
+  const s = speakRec && speakRec.session;
+  if (!s) return;
+  speakSessionTimerStop();
+  s.phase = 'retry';
+  speakRec.recorder = null;
+  speakRec.chunks = [];
+  speakRec.blob = null;
+  speakRec.lookAwayCount = 0;
+  speakRec.eyeSamples = 0;
+  speakRec.eyeGood = 0;
+  speakRec.awaySince = 0;
+  speakRec.awayDeadline = 0;
+  speakRec.warningUntil = 0;
+  speakRec.strikeCounted = false;
+  speakRec.invalidated = false;
+  speakRec.invalidReason = '';
+  speakRec.mode = 'ready';
+  speakRec.limitUntil = 0;
+  const invalid = speakRecQ('#speak-rec-invalid');
+  if (invalid) invalid.hidden = true;
+  const limitBox = speakRecQ('#speak-rec-limit');
+  const limitNote = speakRecQ('#speak-rec-limit-note');
+  if (limitBox) limitBox.hidden = true;
+  if (limitNote) limitNote.hidden = true;
+  speakRecWarn(true, message || t('Savol bekor qilindi — shu savol qaytadan boshlanadi'), true);
+  speakRecRing('bad');
+  speakRecStatus(message || t('Savol bekor qilindi — shu savol qaytadan boshlanadi'), 'error');
+  speakRecTimer(0);
+  startSpeakDetection();
+  setTimeout(function () {
+    if (!speakRec || speakRec.session !== s || s.phase !== 'retry') return;
+    s.phase = 'idle';
+    speakSessionStart(s.idx);
+  }, 2500);
+}
+/* Yozuv yakunlandi: videoni saqlab, 3 soniyalik pauza */
+function speakSessionPause() {
+  const s = speakRec && speakRec.session;
+  if (!s) return;
+  speakRec.mode = 'ready';
+  s.phase = 'pause';
+  s.pauseUntil = Date.now() + MOCK_SPEAK_PAUSE_SEC * 1000;
+  const pause = speakRecQ('#speak-rec-pause');
+  const txt = speakRecQ('#speak-rec-pause-text');
+  if (pause) pause.hidden = false;
+  if (txt) txt.textContent = t('Keyingi savolga {s} soniya').replace('{s}', String(MOCK_SPEAK_PAUSE_SEC));
+  const limitBox = speakRecQ('#speak-rec-limit');
+  const limitNote = speakRecQ('#speak-rec-limit-note');
+  if (limitBox) limitBox.hidden = true;
+  if (limitNote) limitNote.hidden = true;
+  speakRecWarn(false);
+  speakRecRing('good');
+  speakRecStatus(t('Savol yakunlandi — pauza'), 'prep');
+  speakRecTimer(0);
+  speakSessionTimerStart();
+}
+async function speakSessionSave(blob, metrics) {
+  const s = speakRec && speakRec.session;
+  if (!s) return;
+  s.phase = 'saving';
+  speakRecStatus(t('Video saqlanmoqda...'), 'rec');
+  const st = linkedStudent();
+  const q = speakSessionQ();
+  const mime = speakRec.mime || 'video/webm';
+  const ext = /mp4/.test(mime) ? 'mp4' : 'webm';
+  let url = '';
+  for (let attempt = 0; attempt < 3 && !url; attempt++) {
+    try {
+      const file = new File([blob], 'mock_' + (s.idx + 1) + '_' + Date.now() + '.' + ext, { type: mime });
+      const folder = 'mock/' + (st && st.dbId != null ? st.dbId : (st ? st.id : 'anon'));
+      const up = await uploadFileToR2(file, folder);
+      url = up && up.url ? up.url : '';
+    } catch (e) {
+      url = '';
+    }
+    if (!url) await new Promise(function (r) { setTimeout(r, 1200); });
+  }
+  if (!speakRec || speakRec.session !== s) return;
+  if (!url) {
+    /* Yozuv yo‘qolmasin: pauza qilamiz, o‘quvchi yopib qayta urinishi mumkin */
+    speakRecStatus(t('Videoni yuklab bo‘lmadi — internetni tekshirib, qayta urinib ko‘ring'), 'error');
+    speakRecWarn(true, t('Videoni yuklab bo‘lmadi — «Yopish»ni bosib qaytadan urinib ko‘ring'), true);
+    s.phase = 'error';
+    return;
+  }
+  mockSaveSpeakingVideo(s.attemptId, q ? q.id : '', url, metrics);
+  s.uploads++;
+  if (!speakRec || speakRec.session !== s) return;
+  speakSessionPause();
+}
+function speakSessionFinish() {
+  const s = speakRec && speakRec.session;
+  if (!s) return;
+  const attemptId = s.attemptId;
+  speakSessionTimerStop();
+  closeSpeakRecorder();
+  mockSpeakSessionDone(attemptId);
+}
 
 function speakRecMarkup() {
   const closeIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
@@ -9305,11 +9582,29 @@ function speakRecMarkup() {
       <div class="speak-rec-title">${t('Speaking topshirish')}</div>
       <div class="speak-rec-status" id="speak-rec-status">${t('Kamera va mikrofon ochilmoqda...')}</div>
     </div>
+    <div class="speak-rec-session" id="speak-rec-session" hidden>
+      <div class="speak-rec-q" id="speak-rec-q">
+        <span class="speak-rec-q-step" id="speak-rec-q-step"></span>
+        <p class="speak-rec-q-text" id="speak-rec-q-text"></p>
+      </div>
+      <div class="speak-rec-prep" id="speak-rec-prep" hidden>
+        <span class="speak-rec-prep-label">${ico('clock', 14)} ${t('Tayyorlanish vaqti')}</span>
+        <b class="speak-rec-prep-val" id="speak-rec-prep-val">00:00</b>
+        <span class="speak-rec-prep-note">${t('Savolni o‘qib oling — vaqt tugagach yozuv avtomatik boshlanadi')}</span>
+      </div>
+      <div class="speak-rec-pause" id="speak-rec-pause" hidden>${ico('clock', 14)} <span id="speak-rec-pause-text"></span></div>
+      <button type="button" class="speak-rec-btn next" id="speak-rec-next" data-act="speak-rec-next" hidden>${ICON.check} ${t('Savolni yakunlash')}</button>
+    </div>
     <div class="speak-rec-stage">
       <div class="speak-rec-ring" id="speak-rec-ring"></div>
       <video id="speak-rec-video" class="speak-rec-video" autoplay playsinline muted></video>
       <div class="speak-rec-timer" id="speak-rec-timer">00:00</div>
     </div>
+    <div class="speak-rec-limit" id="speak-rec-limit" hidden>
+      <span class="speak-rec-limit-label">${ico('clock', 13)} ${t('Qolgan vaqt')}</span>
+      <b class="speak-rec-limit-val" id="speak-rec-limit-val">00:00</b>
+    </div>
+    <div class="speak-rec-limit-note" id="speak-rec-limit-note" hidden>${ico('alert', 13)} <span>${t('Vaqt tugaguncha yozishni to‘xtatib bo‘lmaydi — yozuv o‘zi yakunlanadi')}</span></div>
     <div class="speak-rec-eye" id="speak-rec-eye"><span class="speak-rec-dot"></span><span id="speak-rec-eye-text">${t('Yuz aniqlanmoqda...')}</span></div>
     <div class="speak-rec-warn" id="speak-rec-warn" hidden>${ICON.alert}<span id="speak-rec-warn-text">${t('Kameraga qarang')}</span></div>
     <div class="speak-rec-actions" id="speak-rec-actions">
@@ -9346,8 +9641,24 @@ function openSpeakingRecorder(opts) {
     lookAwayCount: 0, eyeSamples: 0, eyeGood: 0, startedAt: 0, endedAt: 0,
     awaySince: 0, awayCooldownUntil: 0, strikeCounted: false, blinkStartedAt: 0,
     warningUntil: 0, awayDeadline: 0, invalidReason: '', invalidated: false, lastSignals: null, mock: mockCtx,
+    limitSec: Math.max(0, Math.round(Number(mockCtx && mockCtx.limitSec) || 0)), limitUntil: 0,
+    /* Speaking mock: tayyorlanish → yozuv → 3 s pauza → keyingi savol (avtomatik) */
+    session: mockCtx && mockCtx.session ? {
+      attemptId: mockCtx.attemptId, studentId: mockCtx.studentId,
+      questions: Array.isArray(mockCtx.questions) ? mockCtx.questions.slice() : [],
+      idx: Math.max(0, Math.round(Number(mockCtx.startIdx) || 0)),
+      phase: 'idle', prepUntil: 0, pauseUntil: 0, tickId: 0, uploads: 0
+    } : null,
     timerId: null, detectId: null, landmarker: null
   };
+  if (speakRec.session) {
+    const sess = root.querySelector('#speak-rec-session');
+    if (sess) sess.hidden = false;
+    const actions = root.querySelector('#speak-rec-actions');
+    if (actions) actions.hidden = true;
+    const preview = root.querySelector('#speak-rec-preview');
+    if (preview) preview.hidden = true;
+  }
   document.body.classList.add('speak-rec-open');
   analyticsCall('capture', 'speaking_recorder_opened', { allowed: true });
   /* Model kamera ochilishi bilan parallel yuklanadi (faqat recorder ochilganda) */
@@ -9393,9 +9704,11 @@ async function startSpeakCamera() {
     speakRecStatus(t("Ko'z nazorati mavjud emas — yozish mumkin"), 'warn');
     const btn = speakRecQ('[data-act="speak-rec-start"]');
     if (btn) btn.disabled = false;
+    if (speakRec.session) speakSessionStart(speakRec.session.idx);
     return;
   }
   startSpeakDetection();
+  if (speakRec.session) speakSessionStart(speakRec.session.idx);
 }
 
 function loadSpeakLandmarker() {
@@ -9640,7 +9953,10 @@ function speakPickMime() {
 
 function startSpeakRecording() {
   if (!speakRec || speakRec.mode !== 'ready' || !speakRec.stream) return;
-  if (speakRec.landmarker && speakRec.away) { toast(t('Kameraga qarang'), 'error'); return; }
+  if (speakRec.landmarker && speakRec.away && !speakRec.session) {
+    toast(t('Kameraga qarang'), 'error');
+    return;
+  }
   const mime = speakPickMime();
   try {
     speakRec.recorder = mime ? new MediaRecorder(speakRec.stream, { mimeType: mime })
@@ -9675,16 +9991,34 @@ function startSpeakRecording() {
   speakRec.awayDeadline = 0;
   speakRec.invalidReason = '';
   speakRec.invalidated = false;
+  /* Mock savolining vaqti: teskari sanoq va to‘xtatishni bloklash */
+  speakRec.limitSec = Math.max(0, Math.round(Number(speakRec.mock && speakRec.mock.limitSec) || 0));
+  speakRec.limitUntil = speakRec.limitSec ? Date.now() + speakRec.limitSec * 1000 : 0;
+  const limitBox = speakRecQ('#speak-rec-limit');
+  const limitNote = speakRecQ('#speak-rec-limit-note');
+  if (limitBox) limitBox.hidden = !speakRec.limitSec;
+  if (limitNote) limitNote.hidden = !speakRec.limitSec;
+  if (speakRec.limitSec) speakRecLimit(speakRec.limitSec);
   speakRecTimer(0);
   clearInterval(speakRec.timerId);
   speakRec.timerId = setInterval(function () {
     if (!speakRec || speakRec.mode !== 'recording') return;
     speakRecTimer(Date.now() - speakRec.startedAt);
+    if (!speakRec.limitUntil) return;
+    const left = Math.max(0, Math.ceil((speakRec.limitUntil - Date.now()) / 1000));
+    speakRecLimit(left);
+    if (left <= 0) {
+      /* Vaqt tugadi — yozuv avtomatik yakunlanadi */
+      speakRec.limitUntil = 0;
+      stopSpeakRecording();
+    }
   }, 250);
   const startBtn = speakRecQ('[data-act="speak-rec-start"]');
   const stopBtn = speakRecQ('[data-act="speak-rec-stop"]');
   if (startBtn) startBtn.hidden = true;
-  if (stopBtn) stopBtn.hidden = false;
+  if (stopBtn) { stopBtn.hidden = false; stopBtn.disabled = !!speakRec.limitSec; }
+  const nextBtn = speakRecQ('#speak-rec-next');
+  if (nextBtn) nextBtn.hidden = !speakRec.session || !!speakRec.limitSec;
   const invalid = speakRecQ('#speak-rec-invalid');
   if (invalid) invalid.hidden = true;
   speakRecWarn(false, '', false);
@@ -9694,12 +10028,42 @@ function startSpeakRecording() {
 
 function stopSpeakRecording(invalidated) {
   if (!speakRec || speakRec.mode !== 'recording' || !speakRec.recorder) return;
+  /* Ustoz belgilagan vaqt tugamaguncha o‘quvchi yozishni to‘xtata olmaydi */
+  if (invalidated !== true && speakRec.limitUntil && Date.now() < speakRec.limitUntil) {
+    toast(t('Vaqt tugaguncha yozishni to‘xtatib bo‘lmaydi'), 'error');
+    return;
+  }
   speakRec.invalidated = invalidated === true;
   speakRec.mode = 'finishing';
   speakRec.endedAt = Date.now();
   clearInterval(speakRec.timerId);
   speakRecTimer(speakRec.endedAt - speakRec.startedAt);
   try { speakRec.recorder.stop(); } catch (e) { finishSpeakRecording(); }
+}
+
+/* Session rejimida klip yakuni: yozuvni saqlaymiz, kamerani ochiq qoldiramiz */
+function finishSessionClip() {
+  if (!speakRec) return;
+  if (speakRec.invalidated) {
+    const reason = speakRec.invalidReason === 'timeout' ? 'timeout' : 'warnings';
+    speakRec.invalidated = false;
+    speakRec.invalidReason = '';
+    speakSessionRetry(speakInvalidText(reason));
+    return;
+  }
+  const metrics = {
+    lookAwayCount: speakRec.lookAwayCount,
+    eyeContactPercent: speakRec.eyeSamples ? Math.round(speakRec.eyeGood / speakRec.eyeSamples * 100) : null,
+    durationSec: Math.max(1, Math.round(((speakRec.endedAt || Date.now()) - speakRec.startedAt) / 1000))
+  };
+  const blob = new Blob(speakRec.chunks, { type: speakRec.mime || 'video/webm' });
+  speakRec.recorder = null;
+  speakRec.chunks = [];
+  if (!blob.size) {
+    speakSessionRetry(t('Yozuv bo‘sh chiqdi — savol qaytadan boshlanadi'));
+    return;
+  }
+  speakSessionSave(blob, metrics);
 }
 
 /* 3/3: joriy yozuv butunlay tashlanadi — preview/submit ko'rsatilmaydi, faqat Retake. */
@@ -9751,18 +10115,24 @@ function finishInvalidSpeakRecording() {
 function finishSpeakRecording() {
   if (!speakRec) return;
   clearInterval(speakRec.timerId);
+  if (speakRec.session) { finishSessionClip(); return; }
   clearInterval(speakRec.detectId);
   if (speakRec.invalidated) { finishInvalidSpeakRecording(); return; }
   const type = speakRec.mime || 'video/webm';
   const blob = new Blob(speakRec.chunks, { type: type });
   if (!blob.size) {
     speakRec.mode = 'ready';
+    speakRec.limitUntil = 0;
     speakRecRing('away');
     speakRecStatus(t("Yozuv bo'sh chiqdi — qayta urinib ko'ring"), 'error');
     const startBtn = speakRecQ('[data-act="speak-rec-start"]');
     const stopBtn = speakRecQ('[data-act="speak-rec-stop"]');
     if (startBtn) { startBtn.hidden = false; startBtn.disabled = !!speakRec.landmarker && speakRec.away; }
-    if (stopBtn) stopBtn.hidden = true;
+    if (stopBtn) { stopBtn.hidden = true; stopBtn.disabled = false; }
+    const limitBox = speakRecQ('#speak-rec-limit');
+    const limitNote = speakRecQ('#speak-rec-limit-note');
+    if (limitBox) limitBox.hidden = true;
+    if (limitNote) limitNote.hidden = true;
     startSpeakDetection();
     return;
   }
@@ -9792,7 +10162,9 @@ function finishSpeakRecording() {
     eyeText.textContent = t("Ko'z kontakti: {p}%").replace('{p}', String(pct));
   }
   const stopBtn = speakRecQ('[data-act="speak-rec-stop"]');
-  if (stopBtn) stopBtn.hidden = true;
+  if (stopBtn) { stopBtn.hidden = true; stopBtn.disabled = false; }
+  const limitNote = speakRecQ('#speak-rec-limit-note');
+  if (limitNote) limitNote.hidden = true;
   const actions = speakRecQ('#speak-rec-actions');
   if (actions) actions.hidden = true;
   const preview = speakRecQ('#speak-rec-preview');
@@ -9835,6 +10207,7 @@ function retakeSpeakRecording() {
   speakRec.invalidReason = '';
   speakRec.invalidated = false;
   speakRec.mode = 'idle';
+  speakRec.limitUntil = 0;
   speakRecTimer(0);
   speakRecRing('');
   speakRecWarn(false, '', false);
@@ -9847,9 +10220,13 @@ function retakeSpeakRecording() {
   const actions = speakRecQ('#speak-rec-actions');
   const preview = speakRecQ('#speak-rec-preview');
   if (startBtn) { startBtn.hidden = false; startBtn.disabled = true; }
-  if (stopBtn) stopBtn.hidden = true;
+  if (stopBtn) { stopBtn.hidden = true; stopBtn.disabled = false; }
   if (actions) actions.hidden = false;
   if (preview) preview.hidden = true;
+  const limitBox = speakRecQ('#speak-rec-limit');
+  const limitNote = speakRecQ('#speak-rec-limit-note');
+  if (limitBox) limitBox.hidden = true;
+  if (limitNote) limitNote.hidden = true;
   const invalid = speakRecQ('#speak-rec-invalid');
   if (invalid) invalid.hidden = true;
   speakRecStatus(t('Kamera va mikrofon ochilmoqda...'));
@@ -12184,12 +12561,20 @@ function mockNormalizeDef(def) {
     out.fileUrl = out.tasks[0].fileUrl;
     out.fileName = out.tasks[0].fileName;
   } else if (cat === 'speaking') {
+    /* Har bir savol uchun alohida vaqt: daqiqa (0–60) + soniya (0–59).
+       0:00 — vaqt cheklanmagan (eski mocklar shu holatda qoladi). */
     out.questions = (Array.isArray(out.questions) ? out.questions : []).map(function (q) {
+      const tmin = Math.max(0, Math.min(60, Math.round(Number(q.timeMin) || 0)));
+      const tsec = Math.max(0, Math.min(59, Math.round(Number(q.timeSec) || 0)));
+      const pmin = Math.max(0, Math.min(60, Math.round(Number(q.prepMin) || 0)));
+      const psec = Math.max(0, Math.min(59, Math.round(Number(q.prepSec) || 0)));
       return {
         id: q.id || mockNewId('sp'),
         text: String(q.text || '').trim(),
         imageUrl: String(q.imageUrl || '').trim(),
-        imageName: String(q.imageName || '').trim()
+        imageName: String(q.imageName || '').trim(),
+        timeMin: tmin, timeSec: tsec,
+        prepMin: pmin, prepSec: psec
       };
     });
   } else {
@@ -12663,6 +13048,7 @@ function mockStudentCatHTML(key) {
 }
 function mockStudentHTML() {
   if (state.mockRun) return mockRunnerHTML();
+  if (state.mockSpeakDone) return mockSpeakDoneHTML();
   if (state.mockResultId) {
     const a = mockResultById(state.mockResultId);
     if (a) return mockResultHTML(a, 'student');
@@ -12799,35 +13185,74 @@ function mockWordCount(v) {
   return String(v || '').trim() ? String(v || '').trim().split(/\s+/).length : 0;
 }
 
+/* Ustoz savolga belgilagan gapirish vaqti (daqiqa + soniya) — sekundlarda */
+function mockSpeakSec(q) {
+  if (!q) return 0;
+  const m = Math.max(0, Math.min(60, Math.round(Number(q.timeMin) || 0)));
+  const s = Math.max(0, Math.min(59, Math.round(Number(q.timeSec) || 0)));
+  return m * 60 + s;
+}
+/* Ustoz savolni o‘qib olish uchun belgilagan tayyorlanish vaqti (daqiqa + soniya) */
+function mockSpeakPrepSec(q) {
+  if (!q) return 0;
+  const m = Math.max(0, Math.min(60, Math.round(Number(q.prepMin) || 0)));
+  const s = Math.max(0, Math.min(59, Math.round(Number(q.prepSec) || 0)));
+  return m * 60 + s;
+}
+function mockSpeakPlanHTML(qs) {
+  return `<div class="mock-speak-plan">${qs.map(function (q, i) {
+    const prep = mockSpeakPrepSec(q);
+    const speak = mockSpeakSec(q);
+    return `<div class="mock-speak-plan-row">
+      <span class="mock-speak-plan-num">${i + 1}</span>
+      <span class="mock-speak-plan-q">${esc(q.text || '')}</span>
+      <span class="mock-speak-plan-t">${ico('clock', 12)} ${t('Tayyorlanish')}: <b>${prep ? mockFmtClock(prep) : '—'}</b></span>
+      <span class="mock-speak-plan-t">${ico('mic', 12)} ${t('Gapirish')}: <b>${speak ? mockFmtClock(speak) : t('cheklanmagan')}</b></span>
+    </div>`;
+  }).join('')}</div>`;
+}
 function mockSpeakRunnerHTML() {
   const run = state.mockRun;
   const def = run.def;
   const c = mockCat('speaking');
   const qs = def.questions || [];
   if (!qs.length) return `${mockRunHeadHTML(c)}<div class="empty"><span class="empty-ico">${ico('mic', 22)}</span>${t('Savollar kiritilmagan')}</div>`;
-  const idx = Math.min(Math.max(0, run.idx || 0), qs.length - 1);
-  const q = qs[idx];
   const attempt = run.attemptId ? mockResultById(run.attemptId) : null;
-  const videos = (attempt && attempt.videos) || [];
-  const rec = videos.filter(function (v) { return v.qid === q.id; })[0] || null;
-  return `${mockRunHeadHTML(c, (idx + 1) + '/' + qs.length)}
-  <div class="card mock-speak-card">
-    <div class="mock-speak-step">${t('Savol')} ${idx + 1} / ${qs.length}</div>
-    <p class="mock-speak-q">${esc(q.text || '')}</p>
-    ${q.imageUrl ? `<img class="mock-q-img" src="${esc(q.imageUrl)}" alt="" width="360" height="225" />` : ''}
-    <div class="mock-speak-recdot${rec ? ' is-done' : ''}">${ico(rec ? 'checkCircle' : 'video', 14)}
-      ${rec ? esc(t('Bu savolga video yozildi')) : esc(t('Video hali yozilmagan'))}
-    </div>
-    ${rec ? `<div class="mock-video-wrap"><video class="mock-teacher-video" controls playsinline preload="metadata" src="${esc(rec.url)}"></video></div>` : ''}
-    <button type="button" class="btn btn-primary btn-block" data-act="mock-speak-record" data-qid="${esc(q.id)}">
-      ${ico('video', 16)} ${rec ? t('Qayta yozish') : t('Yozishni boshlash')}
+  const videos = attempt && Array.isArray(attempt.videos) ? attempt.videos : [];
+  const recorded = qs.filter(function (q) {
+    return videos.some(function (v) { return String(v.qid) === String(q.id) && v.url; });
+  }).length;
+  const done = recorded >= qs.length;
+  return `${mockRunHeadHTML(c, qs.length ? recorded + '/' + qs.length : '')}
+  <div class="card mock-speak-card mock-speak-intro">
+    <div class="mock-speak-step">${t('Speaking mock')}</div>
+    <p class="mock-speak-q">${t('Tayyorlanish vaqti tugagach yozuv avtomatik boshlanadi, gapirish vaqti tugagach keyingi savolga o‘tiladi. Savollar orasida 3 soniya pauza bo‘ladi va barcha javoblar bitta video bo‘lib ustozga yuboriladi.')}</p>
+    ${mockSpeakPlanHTML(qs)}
+    <div class="mock-speak-note">${ico('cameraCheck', 13)} ${t('Ko‘z nazorati va 3 ogohlantirish qoidasi saqlanadi. Savol bekor qilinsa, faqat o‘sha savol qaytadan boshlanadi.')}</div>
+    ${recorded ? `<div class="mock-speak-recdot is-done">${ico('checkCircle', 14)} ${t('Saqlangan savollar')}: ${recorded}/${qs.length}</div>` : ''}
+    <button type="button" class="btn btn-primary btn-block" data-act="mock-speak-begin">
+      ${ico('video', 16)} ${done ? t('Qaytadan boshlash') : (recorded ? t('Davom ettirish') : t('Boshlash'))}
     </button>
-    <div class="mock-speak-note">${ico('cameraCheck', 13)} ${t('Dumaloq video, ko‘z nazorati va 3 ogohlantirish bilan yoziladi.')}</div>
+  </div>`;
+}
+/* Speaking mock yakuni: yashil tasdiq + ustozga yuborish tugmasi */
+function mockSpeakDoneHTML() {
+  const a = mockResultById(state.mockSpeakDone);
+  if (!a) { state.mockSpeakDone = ''; return mockStudentHTML(); }
+  const count = (a.videos || []).filter(function (v) { return v.url; }).length;
+  const sent = !!a.sentAt;
+  return `<div class="mock-run-head">
+    <button type="button" class="btn btn-xs ghost" data-act="mock-home">${ico('arrowLeft', 14)} ${t('Orqaga')}</button>
+    <span class="mock-run-title">${t('Speaking mock')}</span>
   </div>
-  <div class="mock-prog">${qs.map(function (x, i) {
-    return `<span class="mock-dot${i < idx ? ' is-done' : ''}${i === idx ? ' is-now' : ''}"></span>`;
-  }).join('')}</div>
-  ${videos.length ? `<button type="button" class="btn btn-xs ghost btn-block mock-finish" data-act="mock-speak-finish">${ico('check', 14)} ${t('Yakunlash')}</button>` : ''}`;
+  <div class="mock-speak-done">
+    <span class="mock-speak-done-ico">${ico('checkCircle', 26)}</span>
+    <div class="mock-speak-done-title">${t('Speaking mock muvaffaqiyatli saqlandi.')}</div>
+    <div class="mock-speak-done-text">${t('Mock natijangizni ustozga yuboring.')}</div>
+    <div class="mock-speak-done-meta">${ico('video', 13)} ${t('Videolar')}: ${count}</div>
+    ${sent ? `<div class="mock-speak-done-sent">${ico('check', 13)} ${t('Yuborilgan')}</div>` :
+      `<button type="button" class="btn btn-primary btn-block" data-act="mock-speak-send">${ico('upload', 15)} ${t('Yuborish')}</button>`}
+  </div>`;
 }
 /* --- Reading: 60 daqiqalik sanoq (60:00 → 00:00) --- */
 const MOCK_READING_MS = 60 * 60 * 1000;
@@ -12977,6 +13402,7 @@ function mockStart(id) {
   }
   mockTimerStop();
   state.mockResultId = '';
+  state.mockSpeakDone = '';
   const writeMin = def.category === 'writing' ? Math.max(0, Math.round(Number(def.writeMinutes) || 0)) : 0;
   state.mockRun = {
     defId: def.id, def: JSON.parse(JSON.stringify(def)), cat: def.category,
@@ -13194,14 +13620,38 @@ function mockSaveSpeakingVideo(attemptId, qid, url, metrics) {
   }
   return true;
 }
-function mockStartSpeaking(qid) {
+/* «Boshlash»: kamera ochiladi va speaking mock avtomatik ketadi
+   (tayyorlanish → yozuv → 3 s pauza → keyingi savol → avtomatik yakun). */
+function mockStartSpeakingSession() {
   const run = state.mockRun;
   if (!run) return;
+  const st = linkedStudent();
+  if (!st) { toast(t('Avval tizimga kiring'), 'error'); return; }
   const attempt = mockEnsureSpeakingAttempt();
   if (!attempt) { toast(t('Avval tizimga kiring'), 'error'); return; }
-  const st = linkedStudent();
-  if (!st) return;
-  openSpeakingRecorder({ mock: { attemptId: attempt.id, qid: qid, studentId: st.id } });
+  const qs = JSON.parse(JSON.stringify((run.def && run.def.questions) || []));
+  if (!qs.length) return;
+  /* Bekor qilingan savoldan davom etamiz; hammasi yozilgan bo‘lsa — boshidan */
+  const savedIds = (attempt.videos || [])
+    .filter(function (v) { return v.url; })
+    .map(function (v) { return String(v.qid); });
+  let startIdx = qs.findIndex(function (q) { return savedIds.indexOf(String(q.id)) < 0; });
+  if (startIdx < 0) startIdx = 0;
+  openSpeakingRecorder({ mock: {
+    attemptId: attempt.id, studentId: st.id, startIdx: startIdx,
+    questions: qs, session: true
+  } });
+}
+/* Avtomatik yakun: urinish saqlandi, o‘quvchiga yashil tasdiq ko‘rsatiladi */
+function mockSpeakSessionDone(attemptId) {
+  const run = state.mockRun;
+  if (!run || String(run.attemptId) !== String(attemptId)) return;
+  const attempt = mockResultById(attemptId);
+  state.mockRun = null;
+  state.mockResultId = '';
+  state.mockSpeakDone = attempt ? attempt.id : '';
+  render();
+  toast(t('Speaking mock muvaffaqiyatli saqlandi'));
 }
 
 /* --- Natijani ko'rish / ustoz tekshiruvi --- */
@@ -13286,22 +13736,66 @@ function mockResultHTML(a, who) {
     ${a.feedback ? `<div class="mock-feedback"><b>${t('Ustoz izohi')}:</b> ${esc(a.feedback)}</div>` : ''}
   </section>`;
 }
+/* Ustoz uchun: speaking javoblari alohida-alohida emas, BITTA video sifatida —
+   savollar ketma-ket avtomatik ijro etiladi. */
+function mockSeqMetaHTML(clip) {
+  if (!clip) return '';
+  return [
+    clip.eye != null ? t('Ko‘z kontakti') + ': ' + clip.eye + '%' : '',
+    clip.away != null ? t('Chetga qarash') + ': ' + clip.away : '',
+    clip.dur != null ? t('Davomiyligi') + ': ' + clip.dur + 's' : ''
+  ].filter(Boolean).join(' · ');
+}
 function mockVideosHTML(a) {
   const qs = (a.def && a.def.questions) || [];
-  const vids = a.videos || [];
+  const vids = (a.videos || []).filter(function (v) { return v.url; });
   if (!vids.length) return `<div class="empty"><span class="empty-ico">${ICON.video}</span>${t('Video yuborilmagan')}</div>`;
-  return `<div class="mock-videos">${vids.map(function (v) {
-    const q = qs.filter(function (x) { return x.id === v.qid; })[0];
-    return `<div class="mock-video-row">
-      <div class="mock-video-q">${esc(q ? q.text : v.qid)}</div>
-      <video class="mock-teacher-video" controls playsinline preload="metadata" src="${esc(v.url)}"></video>
-      <div class="mock-video-meta muted small">
-        ${v.eyeContactPercent != null ? `<span>${t('Ko‘z kontakti')}: ${v.eyeContactPercent}%</span>` : ''}
-        ${v.lookAwayCount != null ? `<span>${t('Chetga qarash')}: ${v.lookAwayCount}</span>` : ''}
-        ${v.durationSec != null ? `<span>${t('Davomiyligi')}: ${v.durationSec}s</span>` : ''}
+  const clips = vids.map(function (v) {
+    const q = qs.filter(function (x) { return String(x.id) === String(v.qid); })[0];
+    return {
+      url: v.url, q: q ? q.text : v.qid,
+      eye: v.eyeContactPercent, away: v.lookAwayCount, dur: v.durationSec
+    };
+  });
+  const first = clips[0];
+  return `<div class="mock-videos">
+    ${clips.length > 1 ? `<div class="mock-video-note">${ico('video', 13)} <span>${t('Bitta videoda — savollar ketma-ket ijro etiladi')}</span></div>` : ''}
+    <div class="mock-video-row mock-video-seq">
+      <div class="mock-video-q" id="mock-video-seq-q">${esc(first.q || '')}</div>
+      <video class="mock-teacher-video" id="mock-video-seq-player" controls playsinline preload="metadata" data-clips="${esc(JSON.stringify(clips))}" src="${esc(first.url)}"></video>
+      <div class="mock-video-seq-bar muted small">
+        <span id="mock-video-seq-step">1 / ${clips.length}</span>
+        <span id="mock-video-seq-meta">${esc(mockSeqMetaHTML(first))}</span>
       </div>
-    </div>`;
-  }).join('')}</div>`;
+    </div>
+  </div>`;
+}
+/* Bitta pleyerda savollarni ketma-ket ijro etish */
+function mockSeqBind() {
+  if (typeof document === 'undefined') return;
+  const player = document.getElementById('mock-video-seq-player');
+  if (!player || player.__seqBound) return;
+  let clips = [];
+  try { clips = JSON.parse(player.getAttribute('data-clips') || '[]'); } catch (e) { clips = []; }
+  if (!Array.isArray(clips) || clips.length < 2) return;
+  player.__seqBound = true;
+  let i = 0;
+  const paint = function () {
+    const step = document.getElementById('mock-video-seq-step');
+    const qEl = document.getElementById('mock-video-seq-q');
+    const meta = document.getElementById('mock-video-seq-meta');
+    if (step) step.textContent = (i + 1) + ' / ' + clips.length;
+    if (qEl) qEl.textContent = clips[i].q || '';
+    if (meta) meta.textContent = mockSeqMetaHTML(clips[i]);
+  };
+  player.addEventListener('ended', function () {
+    if (i + 1 >= clips.length) return;
+    i++;
+    player.src = clips[i].url;
+    paint();
+    try { const p = player.play(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ijro */ }
+  });
+  paint();
 }
 function mockPlayListening(aid) {
   const el = aid ? document.getElementById('mock-audio-' + aid) : document.querySelector('.mock-audio');
@@ -13664,6 +14158,9 @@ async function mockNotifyTeacherResult(attempt, st) {
         '👥 <b>Guruh:</b> ' + esc(who.group || '—') + '\n' +
         '📘 <b>Mock:</b> ' + esc(attempt.mockTitle || t(c.label)) + ' · ' + esc(t(c.label)) + '\n' +
         '📊 <b>Natija:</b> ' + esc(score) + '\n' +
+        (attempt.category === 'speaking' && Array.isArray(attempt.videos) && attempt.videos.length > 1
+          ? '🎬 <b>Video:</b> ' + attempt.videos.length + ' savol — bitta videoda\n'
+          : '') +
         (mockTimedCat(attempt.category) && attempt.durationSec != null
           ? '⏱️ <b>' + t('Sarflangan vaqt') + ':</b> ' + esc(mockFmtDuration(attempt.durationSec)) + '\n'
           : '') +
@@ -13799,8 +14296,8 @@ function mockNewDraft(cat) {
   else if (c.key === 'listening') base.tasks = [mockNewTask(0)];
   else if (c.key === 'writing') return Object.assign(base, { tasks: [mockNewWriteTask(0)], prompt: '', instruction: '', fileUrl: '', fileName: '', writeMinutes: 0 });
   else if (c.key === 'speaking') base.questions = [
-    { id: mockNewId('sp'), text: '', imageUrl: '', imageName: '' },
-    { id: mockNewId('sp'), text: '', imageUrl: '', imageName: '' }
+    { id: mockNewId('sp'), text: '', imageUrl: '', imageName: '', timeMin: 1, timeSec: 0, prepMin: 1, prepSec: 0 },
+    { id: mockNewId('sp'), text: '', imageUrl: '', imageName: '', timeMin: 1, timeSec: 0, prepMin: 1, prepSec: 0 }
   ];
   else base.questions = [mockNewQuestion('B1')];
   return base;
@@ -14069,6 +14566,22 @@ function mockBuilderBodyHTML(def, c, step) {
       return `<div class="mock-build-part">
         <div class="mock-build-part-head"><b>${t('Savol')} ${i + 1}</b>${mockBRemove('mock-b-del-speak', String(i))}</div>
         ${mockBTextarea(base + '.text', 3, t('Savol matni'))}
+        <label class="mock-field-label">${t('Tayyorlanish vaqti (daqiqa va soniya)')}</label>
+        <div class="mock-build-time-row">
+          <input class="input" type="number" inputmode="numeric" min="0" max="60" step="1" data-mb="${esc(base + '.prepMin')}" value="${esc(mockBGet(base + '.prepMin'))}" placeholder="0" />
+          <span>${t('daqiqa')}</span>
+          <input class="input" type="number" inputmode="numeric" min="0" max="59" step="1" data-mb="${esc(base + '.prepSec')}" value="${esc(mockBGet(base + '.prepSec'))}" placeholder="0" />
+          <span>${t('soniya')}</span>
+        </div>
+        <div class="muted small">${t('O‘quvchi savolni shu vaqt davomida o‘qib oladi va tayyorlanadi (yashil sanoq). 0:00 — tayyorlanish vaqti yo‘q.')}</div>
+        <label class="mock-field-label">${t('Gapirish vaqti (daqiqa va soniya)')}</label>
+        <div class="mock-build-time-row">
+          <input class="input" type="number" inputmode="numeric" min="0" max="60" step="1" data-mb="${esc(base + '.timeMin')}" value="${esc(mockBGet(base + '.timeMin'))}" placeholder="0" />
+          <span>${t('daqiqa')}</span>
+          <input class="input" type="number" inputmode="numeric" min="0" max="59" step="1" data-mb="${esc(base + '.timeSec')}" value="${esc(mockBGet(base + '.timeSec'))}" placeholder="0" />
+          <span>${t('soniya')}</span>
+        </div>
+        <div class="muted small">${t('O‘quvchi shu vaqt davomida gapiradi va vaqt tugaguncha yozishni to‘xtata olmaydi. 0:00 — vaqt cheklanmagan.')}</div>
         <div class="mock-file-row">
           <input type="file" accept="image/*" data-mb-file="${esc(base + '.imageUrl')}" data-mb-name="${esc(base + '.imageName')}" data-mb-folder="mock/images" />
           ${mockBGet(base + '.imageUrl') ? `<img class="mock-q-img mock-builder-img" src="${esc(mockBGet(base + '.imageUrl'))}" alt="" />
@@ -14174,6 +14687,10 @@ window.__mock = {
   compare: podcastCompare,
   checkAnswer: mockCheckAnswer,
   fmtDuration: mockFmtDuration,
+  speakSec: mockSpeakSec,
+  speakPrepSec: mockSpeakPrepSec,
+  speakPauseSec: MOCK_SPEAK_PAUSE_SEC,
+  speakFinish: mockSpeakSessionDone,
   defs: mockDefs,
   deleteDef: mockDeleteDef,
   mergeDefs: MockSync.mergeDefs,
@@ -14489,6 +15006,7 @@ function render() {
     mockTimerStop();
     state.mockRun = null;
     state.mockResultId = '';
+    state.mockSpeakDone = '';
     state.mockCatView = '';
     state.mockOpen = {};
   }
@@ -14527,6 +15045,7 @@ function render() {
   syncLoginLock();
   applyCurrentLang();
   autoGrowTextareas();
+  mockSeqBind();
   if (window.LibraryApp && window.LibraryApp.afterRender) window.LibraryApp.afterRender(scr);
 }
 
@@ -15496,8 +16015,8 @@ document.addEventListener('click', function (e) {
     },
     /* --- Mock testlar (o'quvchi) --- */
     'mock-start': function () { mockStart(btn.getAttribute('data-id')); },
-    'mock-exit': function () { mockTimerStop(); state.mockRun = null; render(); },
-    'mock-home': function () { mockTimerStop(); state.mockRun = null; state.mockResultId = ''; render(); },
+    'mock-exit': function () { mockTimerStop(); state.mockRun = null; state.mockSpeakDone = ''; render(); },
+    'mock-home': function () { mockTimerStop(); state.mockRun = null; state.mockResultId = ''; state.mockSpeakDone = ''; render(); },
     'mock-results-open': function () {
       state.mockTView = '';
       state.mockCatView = '';
@@ -15537,15 +16056,27 @@ document.addEventListener('click', function (e) {
       const el = document.getElementById('mock-script');
       if (el) el.hidden = !el.hidden;
     },
-    'mock-speak-record': function () { mockStartSpeaking(btn.getAttribute('data-qid')); },
-    'mock-speak-finish': function () {
-      const run = state.mockRun;
-      const finished = run && run.attemptId ? mockResultById(run.attemptId) : null;
-      state.mockRun = null;
-      state.mockResultId = run && run.attemptId ? run.attemptId : '';
+    'mock-speak-begin': function () { mockStartSpeakingSession(); },
+    'mock-speak-send': function () {
+      const id = state.mockSpeakDone;
+      const attempt = id ? mockResultById(id) : null;
+      if (!attempt) { state.mockSpeakDone = ''; render(); return; }
+      if (!attempt.sentAt) {
+        attempt.sentAt = new Date().toISOString();
+        attempt.status = 'pending';
+        mockUpsert(attempt);
+        mockNotifyTeacherResult(attempt, linkedStudent());
+        mockNotifyStudentResult(attempt);
+      }
+      state.mockSpeakDone = '';
+      state.mockResultId = attempt.id;
       render();
-      toast(t('Speaking javobi yuborildi'));
-      if (finished) mockNotifyTeacherResult(finished, linkedStudent());
+      toast(t('Mock natijangiz ustozga yuborildi'));
+    },
+    'speak-rec-next': function () {
+      if (!speakRec || !speakRec.session) return;
+      speakRec.limitUntil = 0;
+      stopSpeakRecording();
     },
     'mock-student-open': function () { state.mockTView = btn.getAttribute('data-id') || ''; render(); },
     'mock-student-back': function () { state.mockTView = ''; render(); },
@@ -15560,6 +16091,7 @@ document.addEventListener('click', function (e) {
     },
     'mock-cat-open': function () {
       state.mockCatView = btn.getAttribute('data-cat') || 'reading';
+      state.mockSpeakDone = '';
       state.mockTView = '';
       state.mockResHome = false;
       state.mockResView = '';
@@ -15640,7 +16172,7 @@ document.addEventListener('click', function (e) {
     'mock-b-add-speak': function () {
       if (!state.mockBuilder) return;
       const list = state.mockBuilder.draft.questions = state.mockBuilder.draft.questions || [];
-      list.push({ id: mockNewId('sp'), text: '', imageUrl: '', imageName: '' });
+      list.push({ id: mockNewId('sp'), text: '', imageUrl: '', imageName: '', timeMin: 1, timeSec: 0, prepMin: 1, prepSec: 0 });
       render();
     },
     'mock-b-del-speak': function () {

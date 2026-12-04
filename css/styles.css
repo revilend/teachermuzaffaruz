@@ -2665,6 +2665,33 @@ body.speak-rec-open { overflow: hidden; }
 .speak-rec-head { max-width: 340px; }
 .speak-rec-title { font-size: 17px; font-weight: 700; }
 .speak-rec-status { margin-top: 5px; font-size: 12.5px; color: #cbd5e1; }
+.speak-rec-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .85);
+  border: 1px solid rgba(248, 250, 252, .22);
+  font-size: 13px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+.speak-rec-limit[hidden] { display: none; }
+.speak-rec-limit-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #cbd5e1; }
+.speak-rec-limit-val { font-size: 19px; font-weight: 800; letter-spacing: .04em; font-variant-numeric: tabular-nums; color: #a5b4fc; }
+.speak-rec-limit.is-low { border-color: rgba(248, 113, 113, .8); }
+.speak-rec-limit.is-low .speak-rec-limit-val { color: #fca5a5; }
+.speak-rec-limit-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 340px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+.speak-rec-limit-note[hidden] { display: none; }
 .speak-rec-status.is-error { color: #fca5a5; }
 .speak-rec-status.is-warn { color: #fca5a5; }
 .speak-rec-status.is-rec { color: #fecaca; }
@@ -2714,6 +2741,7 @@ body.speak-rec-open { overflow: hidden; }
 }
 .speak-rec-actions[hidden],
 .speak-rec-preview-actions[hidden] { display: none; }
+.speak-rec-btn[disabled] { opacity: .55; cursor: not-allowed; }
 .speak-rec-btn {
   display: inline-flex;
   align-items: center;
@@ -3125,6 +3153,27 @@ html[data-theme="dark"] .sub-note-actions .chat-ico.danger { color: #fca5a5; }
 .mock-video-wrap { margin-bottom: 12px; }
 .mock-video-wrap video { display: block; }
 .mock-speak-note { display: flex; gap: 7px; align-items: flex-start; margin-top: 9px; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+/* Speaking: ustoz belgilagan savol vaqti */
+.mock-speak-limit {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: rgba(79, 70, 229, 0.1);
+  border: 1px solid rgba(79, 70, 229, 0.22);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--accent);
+}
+.mock-speak-limit b { font-weight: 800; font-variant-numeric: tabular-nums; }
+.mock-speak-limit svg { flex: none; margin-top: 2px; }
+html[data-theme="dark"] .mock-speak-limit { background: rgba(129, 140, 248, 0.16); border-color: rgba(129, 140, 248, 0.32); color: #c7d2fe; }
+.mock-build-time-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.mock-build-time-row .input { width: 84px; }
+.mock-build-time-row span { font-size: 12px; color: var(--muted); }
 .mock-prog { display: flex; justify-content: center; gap: 7px; margin: 12px 0; }
 .mock-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
 .mock-dot.is-done { background: #059669; }
@@ -3783,3 +3832,73 @@ html[data-copy-guard="student"] video {
     color: #1e293b;
   }
 }
+
+/* --- Speaking mock: tayyorlanish sanoqi, avtomatik oqim va bitta video --- */
+.mock-speak-intro .mock-speak-q { font-size: 13.5px; font-weight: 600; color: var(--muted); line-height: 1.55; }
+.mock-speak-plan { display: flex; flex-direction: column; gap: 7px; margin: 6px 0 12px; }
+.mock-speak-plan-row {
+  display: grid; grid-template-columns: 22px 1fr; gap: 3px 9px;
+  padding: 9px 11px; border-radius: 11px;
+  background: rgba(79, 70, 229, 0.06); border: 1px solid rgba(79, 70, 229, 0.16);
+  font-size: 12px;
+}
+.mock-speak-plan-num {
+  grid-row: span 2; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-size: 11px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.mock-speak-plan-q { font-weight: 700; line-height: 1.4; word-break: break-word; }
+.mock-speak-plan-t { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11.5px; }
+.mock-speak-plan-t b { color: var(--text); font-variant-numeric: tabular-nums; }
+html[data-theme="dark"] .mock-speak-plan-row { background: rgba(129, 140, 248, 0.12); border-color: rgba(129, 140, 248, 0.26); }
+html[data-theme="dark"] .mock-speak-plan-t b { color: #e2e8f0; }
+
+/* Yakuniy yashil tasdiq */
+.mock-speak-done {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  margin-top: 6px; padding: 22px 18px; border-radius: 16px; text-align: center;
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.16), rgba(16, 185, 129, 0.08));
+  border: 1.5px solid rgba(16, 185, 129, 0.55);
+}
+.mock-speak-done-ico { color: #059669; display: inline-flex; }
+.mock-speak-done-title { font-size: 16px; font-weight: 800; color: #047857; line-height: 1.35; }
+.mock-speak-done-text { font-size: 13px; font-weight: 600; color: #065f46; }
+.mock-speak-done-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: #047857; }
+.mock-speak-done-sent { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 12.5px; color: #047857; }
+.mock-speak-done .btn { margin-top: 4px; }
+html[data-theme="dark"] .mock-speak-done-title { color: #6ee7b7; }
+html[data-theme="dark"] .mock-speak-done-text,
+html[data-theme="dark"] .mock-speak-done-meta,
+html[data-theme="dark"] .mock-speak-done-sent,
+html[data-theme="dark"] .mock-speak-done-ico { color: #a7f3d0; }
+
+/* Yozgich oynasi: savol, yashil tayyorlanish sanoqi va pauza */
+.speak-rec-session { padding: 0 14px 2px; }
+.speak-rec-session[hidden] { display: none; }
+.speak-rec-q { padding: 10px 12px; border-radius: 12px; background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.24); }
+.speak-rec-q-step { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: #a5b4fc; }
+.speak-rec-q-text { margin: 4px 0 0; font-size: 14px; font-weight: 700; line-height: 1.4; color: #e2e8f0; word-break: break-word; }
+.speak-rec-prep {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  margin: 9px 0 10px; padding: 12px; border-radius: 14px;
+  background: rgba(16, 185, 129, 0.16); border: 1.5px solid rgba(16, 185, 129, 0.5);
+}
+.speak-rec-prep[hidden] { display: none; }
+.speak-rec-prep-label { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: #6ee7b7; }
+.speak-rec-prep-val { font-size: 40px; font-weight: 800; line-height: 1.1; letter-spacing: 0.04em; color: #34d399; font-variant-numeric: tabular-nums; }
+.speak-rec-prep-note { font-size: 11.5px; line-height: 1.4; color: #cbd5e1; text-align: center; }
+.speak-rec-prep.is-low { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.55); }
+.speak-rec-prep.is-low .speak-rec-prep-val { color: #fbbf24; }
+.speak-rec-pause {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  margin: 9px 0 10px; padding: 9px 12px; border-radius: 12px;
+  background: rgba(148, 163, 184, 0.16); color: #e2e8f0; font-size: 13px; font-weight: 700;
+}
+.speak-rec-pause[hidden] { display: none; }
+.speak-rec-status.is-prep { color: #34d399; }
+.speak-rec-btn.next { align-self: center; margin: 6px 0 0; }
+.speak-rec-btn[hidden] { display: none; }
+
+/* Ustoz/oquvchi natijasi: savollar bitta pleyerda ketma-ket */
+.mock-video-note { display: flex; align-items: flex-start; gap: 7px; margin-bottom: 8px; font-size: 11.5px; font-weight: 600; color: var(--muted); line-height: 1.45; }
+.mock-video-seq-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; flex-wrap: wrap; }

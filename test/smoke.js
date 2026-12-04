@@ -1431,8 +1431,8 @@ win.__mock.saveDef({
 win.__mock.saveDef({
   id: 'md_speak', title: 'Speaking Practice', category: 'speaking', groupIds: ['g2'],
   questions: [
-    { id: 'sp1', text: 'Describe a place in your city that you like.', imageUrl: 'https://pub-836df3817ab64cee9075b55d51fe6061.r2.dev/mock/demo.png' },
-    { id: 'sp2', text: 'What do you usually do there?' },
+    { id: 'sp1', text: 'Describe a place in your city that you like.', imageUrl: 'https://pub-836df3817ab64cee9075b55d51fe6061.r2.dev/mock/demo.png', timeMin: 1, timeSec: 0, prepMin: 0, prepSec: 15 },
+    { id: 'sp2', text: 'What do you usually do there?', timeMin: 1, timeSec: 30, prepMin: 1, prepSec: 0 },
     { id: 'sp3', text: 'How has it changed in recent years?' },
     { id: 'sp4', text: 'Would you recommend it to a visitor?' }
   ]
@@ -1604,28 +1604,65 @@ check(win.__mock.fmtDuration(3725) === '1 soat 2 daq 5 son' &&
       win.__mock.fmtDuration(9) === '9 son',
   'mock vg: vaqt formati soat/daqiqa/sekundlarigacha ko‘rsatiladi');
 
-/* Speaking — rasm, savol bo‘yicha video va avtomatik o‘tish */
+/* Speaking — tayyorlanish sanoqi, avtomatik yozuv va bitta video */
 clickAct('mock-home');
 click('[data-act="mock-cat-back"]');
 click('[data-act="mock-cat-open"][data-cat="speaking"]');
+check(win.__mock.speakSec({ timeMin: 1, timeSec: 30 }) === 90 &&
+      win.__mock.speakSec({ timeMin: 2 }) === 120 &&
+      win.__mock.speakSec({ timeMin: 0, timeSec: 45 }) === 45 &&
+      win.__mock.speakSec({}) === 0,
+  'mock speaking: daqiqa va soniya sekundlarga to‘g‘ri aylanadi');
+check(win.__mock.speakPrepSec({ prepMin: 1, prepSec: 15 }) === 75 &&
+      win.__mock.speakPrepSec({ prepMin: 2 }) === 120 &&
+      win.__mock.speakPrepSec({ prepSec: 45 }) === 45 &&
+      win.__mock.speakPrepSec({}) === 0 &&
+      win.__mock.speakPauseSec === 3,
+  'mock speaking: tayyorlanish vaqti (daqiqa+soniya) va 3 s pauza hisoblanadi');
+const spDef = win.__mock.defs().filter(d => d.id === 'md_speak')[0];
+check(!!spDef && spDef.questions[0].timeMin === 1 && spDef.questions[0].timeSec === 0 &&
+      spDef.questions[0].prepMin === 0 && spDef.questions[0].prepSec === 15 &&
+      spDef.questions[1].timeMin === 1 && spDef.questions[1].timeSec === 30 &&
+      spDef.questions[1].prepMin === 1 && spDef.questions[1].prepSec === 0 &&
+      spDef.questions[2].timeMin === 0 && spDef.questions[2].timeSec === 0 &&
+      spDef.questions[2].prepMin === 0 && spDef.questions[2].prepSec === 0,
+  'mock speaking: har bir savolning tayyorlanish va gapirish vaqti alohida saqlanadi');
 click('[data-act="mock-start"][data-id="md_speak"]');
-check(!!q('.mock-q-img'), 'mock speaking: 1-savolda o‘rta o‘lchamdagi rasm bor');
-check(qa('.mock-dot').length === 4, 'mock speaking: 4 savol progressi');
-clickAct('mock-speak-record');
+check(qa('.mock-speak-plan-row').length === 4, 'mock speaking: 4 savol rejasi ko‘rinadi');
+check(text().includes('Tayyorlanish') && text().includes('00:15') && text().includes('01:00'),
+  'mock speaking: rejada tayyorlanish (00:15) va gapirish (01:00) vaqtlari ko‘rinadi');
+check(!!q('[data-act="mock-speak-begin"]') && !!q('.mock-speak-intro'),
+  'mock speaking: «Boshlash» tugmasi bor (bosilishi bilan boshlanadi)');
+clickAct('mock-speak-begin');
 const spAttemptId = (JSON.parse(win.localStorage.getItem('et_mock_results')) || [])
   .filter(a => a.category === 'speaking').pop().id;
-check(!!spAttemptId, 'mock speaking: video urinishi yaratildi');
+check(!!spAttemptId, 'mock speaking: «Boshlash» bilan urinish yaratildi');
+check(!!q('#speak-rec-session') && !q('#speak-rec-session').hidden,
+  'mock speaking: yozgich savol oynasi bilan ochildi');
+check(!!q('#speak-rec-prep') && !!q('#speak-rec-prep-val'),
+  'mock speaking: yashil tayyorlanish sanoqi bloki mavjud');
+check(!!q('#speak-rec-next') && q('#speak-rec-next').hidden === true,
+  'mock speaking: vaqt belgilangan savolda «yakunlash» yashirin');
 click('[data-act="speak-rec-close"]');
 win.__mock.saveSpeakingVideo(spAttemptId, 'sp1',
   'https://pub-836df3817ab64cee9075b55d51fe6061.r2.dev/mock/demo.webm',
   { eyeContactPercent: 91, lookAwayCount: 0, durationSec: 12 });
-check((q('.mock-speak-step') || {}).textContent.indexOf('2 / 4') >= 0,
-  'mock speaking: video saqlangach 2-savolga avtomatik o‘tildi');
+win.__mock.saveSpeakingVideo(spAttemptId, 'sp2',
+  'https://pub-836df3817ab64cee9075b55d51fe6061.r2.dev/mock/demo.webm',
+  { eyeContactPercent: 88, lookAwayCount: 0, durationSec: 20 });
 const spSaved = JSON.parse(win.localStorage.getItem('et_mock_results')).filter(a => a.id === spAttemptId)[0];
-check(!!spSaved && spSaved.videos.length === 1 && spSaved.videos[0].url.indexOf('demo.webm') > 0,
-  'mock speaking: video savol bo‘yicha R2 havolasi bilan saqlandi');
-clickAct('mock-speak-finish');
-check(text().includes('Baholanmoqda'), 'mock speaking: yakunlangach ustoz tekshiruvi kutilmoqda');
+check(!!spSaved && spSaved.videos.length === 2,
+  'mock speaking: videolar savol bo‘yicha saqlanadi');
+win.__mock.speakFinish(spAttemptId);
+check(!!q('.mock-speak-done'), 'mock speaking: yakun avtomatik — yashil tasdiq ko‘rinadi');
+check(text().includes('muvaffaqiyatli saqlandi') && text().includes('ustozga yuboring'),
+  'mock speaking: «Speaking mock muvaffaqiyatli saqlandi, natijani ustozga yuboring» yozuvi');
+check(!!q('[data-act="mock-speak-send"]'), 'mock speaking: yakunda «Yuborish» tugmasi bor');
+clickAct('mock-speak-send');
+check(text().includes('Baholanmoqda'), 'mock speaking: yuborilgach ustoz tekshiruvi kutilmoqda');
+const spSent = JSON.parse(win.localStorage.getItem('et_mock_results')).filter(a => a.id === spAttemptId)[0];
+check(!!spSent && !!spSent.sentAt, 'mock speaking: yuborilgan urinish belgilanadi');
+check(!q('.mock-speak-done'), 'mock speaking: yuborilgach yakun ekrani yopiladi');
 
 /* Listening — “Boshlash” bosilishi bilan avtomatik ijro, pauza/seek yo‘q */
 win.__mock.saveDef({
@@ -2103,6 +2140,39 @@ check(!!wTasksDef && wTasksDef.tasks.length === 2 &&
   'mock builder writing: ikkita topshiriq alohida saqlandi');
 check(!!wTasksDef && wTasksDef.writeMinutes === 15,
   'mock builder writing: vaqt chegarasi (15 daqiqa) mock bilan saqlanadi');
+
+/* Builder: Speaking — har bir savol uchun daqiqa va soniya */
+click('[data-act="mock-cat-back"]');
+click('[data-act="mock-cat-open"][data-cat="speaking"]');
+click('[data-act="mock-edit"][data-id="md_speak"]');
+check(!!q('[data-mb="questions.0.timeMin"]') && !!q('[data-mb="questions.0.timeSec"]') &&
+      !!q('[data-mb="questions.1.timeSec"]'),
+  'mock builder speaking: har bir savolda daqiqa va soniya maydonlari bor');
+check(!!q('[data-mb="questions.0.prepMin"]') && !!q('[data-mb="questions.0.prepSec"]') &&
+      !!q('[data-mb="questions.1.prepMin"]'),
+  'mock builder speaking: tayyorlanish uchun daqiqa va soniya maydonlari bor');
+check(q('[data-mb="questions.1.timeMin"]').value === '1' &&
+      q('[data-mb="questions.1.timeSec"]').value === '30',
+  'mock builder speaking: saqlangan vaqt (1 daq 30 son) formada ko‘rinadi');
+check(q('[data-mb="questions.0.prepSec"]').value === '15' &&
+      q('[data-mb="questions.1.prepMin"]').value === '1',
+  'mock builder speaking: saqlangan tayyorlanish vaqti (0:15 va 1:00) formada ko‘rinadi');
+setVal('[data-mb="questions.0.timeSec"]', '45');
+setVal('[data-mb="questions.0.prepSec"]', '20');
+clickAct('mock-save');
+const spTimedDef = (JSON.parse(win.localStorage.getItem('et_mock_defs')) || [])
+  .filter(d => d.id === 'md_speak')[0];
+check(!!spTimedDef && spTimedDef.questions[0].timeMin === 1 && spTimedDef.questions[0].timeSec === 45 &&
+      spTimedDef.questions[1].timeMin === 1 && spTimedDef.questions[1].timeSec === 30,
+  'mock builder speaking: har bir savol vaqti alohida saqlandi (1:45 va 1:30)');
+check(!!spTimedDef && spTimedDef.questions[0].prepMin === 0 && spTimedDef.questions[0].prepSec === 20 &&
+      spTimedDef.questions[1].prepMin === 1 && spTimedDef.questions[1].prepSec === 0,
+  'mock builder speaking: tayyorlanish vaqti alohida saqlandi (0:20 va 1:00)');
+click('[data-act="mock-edit"][data-id="md_speak"]');
+check((q('[data-mb="questions.0.timeSec"]') || {}).value === '45' &&
+      (q('[data-mb="questions.0.prepSec"]') || {}).value === '20',
+  'mock builder speaking: tahrirlashda vaqt qiymatlari saqlangan');
+clickAct('mock-b-cancel');
 
 /* Natijani o‘chirish (Results bo‘limidagi kartalarda) */
 click('[data-act="mock-cat-back"]');
