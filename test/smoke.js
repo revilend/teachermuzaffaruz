@@ -439,8 +439,11 @@ check(JSON.stringify(quickOrder.slice(0, 5)) ===
   'home: tez amallar tartibi — uyga vazifa, davomat, topshiriqlar, speaking, baholar');
 check(quickOrder.length === 11 && qa('.quick-grid .quick').length === 12,
   'home: qolgan tez amallar beshtalikdan keyin saqlangan (12 ta karta, Guruhlar alohida bo\'lim emas)');
+check(JSON.stringify(quickOrder.slice(5, 9)) ===
+  JSON.stringify(['payments', 'mock', 'resources', 'movies']),
+  "home: Mock, Manbalar va Filmlar tez amallarda To'lovdan keyin turadi");
 check(quickOrder[10] === 'support' && !q('.sup-watch'),
-  'home: "Support teacherlar" bo‘limi Mock testlardan keyin, pastda faqat uyga vazifa berish qoldi');
+  'home: "Support teacherlar" bo‘limi oxirida, pastda faqat uyga vazifa berish qoldi');
 check(quickOrder.indexOf('resources') >= 0 && quickOrder.indexOf('movies') >= 0,
   "home: tez amallarda 'Foydali manbalar' va 'Filmlar' bo'limlari bor");
 

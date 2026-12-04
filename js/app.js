@@ -6272,11 +6272,11 @@ function teacherHome() {
     <button type="button" class="card quick" data-act="nav" data-screen="speaking"><span class="quick-ico tint-sky">${ICON.mic}</span><span>Speaking slotlari${navBadgeHTML('speaking')}</span></button>
     <button type="button" class="card quick" data-act="nav" data-screen="grades"><span class="quick-ico tint-indigo">${ICON.grades}</span><span>Baholar jurnali</span></button>
     <button type="button" class="card quick" data-act="nav" data-screen="payments"><span class="quick-ico tint-teal">${ICON.creditCard}</span><span>To'lovlar</span></button>
-    <button type="button" class="card quick" data-act="nav" data-screen="students"><span class="quick-ico tint-amber">${ICON.gradCap}</span><span>O'quvchilar va guruhlarni tahrirlash</span></button>
-    <button type="button" class="card quick" data-act="open-add-student"><span class="quick-ico tint-slate">${ICON.userPlus}</span><span>O'quvchi qo'shish</span></button>
+    <button type="button" class="card quick" data-act="nav" data-screen="mock"><span class="quick-ico tint-violet">${ICON.gradCap}</span><span>${t('Mock testlar')}${navBadgeHTML('mock')}</span></button>
     <button type="button" class="card quick" data-act="nav" data-screen="resources"><span class="quick-ico tint-cyan">${ICON.folder}</span><span>${t('Foydali manbalar')}</span></button>
     <button type="button" class="card quick" data-act="nav" data-screen="movies"><span class="quick-ico tint-violet">${ICON.video}</span><span>${t('Filmlar')}</span></button>
-    <button type="button" class="card quick" data-act="nav" data-screen="mock"><span class="quick-ico tint-violet">${ICON.gradCap}</span><span>${t('Mock testlar')}${navBadgeHTML('mock')}</span></button>
+    <button type="button" class="card quick" data-act="nav" data-screen="students"><span class="quick-ico tint-amber">${ICON.gradCap}</span><span>O'quvchilar va guruhlarni tahrirlash</span></button>
+    <button type="button" class="card quick" data-act="open-add-student"><span class="quick-ico tint-slate">${ICON.userPlus}</span><span>O'quvchi qo'shish</span></button>
     <button type="button" class="card quick" data-act="nav" data-screen="support"><span class="quick-ico tint-cyan">${ICON.profile}</span><span>${t('Support teacherlar')}</span></button>
   </div>
 
