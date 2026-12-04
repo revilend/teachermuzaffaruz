@@ -745,6 +745,8 @@ async def main():
     check("O'rtacha baho:" in t and "/10" in t, "baholar: o'rtacha 10 ballik")
     check("Speaking qarzi: 4 ta" in t, "baholar: joriy qarz (4)")
     check("So'nggi baholar" in t, "baholar: ro'yxat")
+    check(re.search(r"• \d{2}\.\d{2}\.\d{4} — ", t) is not None,
+          "baholar: sanalar kun.oy.yil tartibida")
 
     m = Msg(444, B.STUDENT_MENU["grades"])
     await B.btn_student_grades(m)
@@ -1068,6 +1070,8 @@ async def main():
           f"homework: ulangan {linked} o'quvchiga yuborildi (keldi={sent})")
     check(any("YANGI UYGA VAZIFA" in (s.get("text") or "") for s in fb.sent),
           "homework: xabar matni")
+    check(any("Muddati: 20.10.2026" in (s.get("text") or "") for s in fb.sent),
+          "homework: muddat xabarda kun.oy.yil tartibida")
     again = await B.hw_tick()
     check(again == 0, "homework: takrorlanish spam qilmaydi")
     hw_msgs = [s for s in fb.sent if s["kind"] == "message"]
@@ -1115,8 +1119,8 @@ async def main():
           f"hw eslatma: guruhning ulangan 2 o'quvchisiga yuborildi (keldi={n})")
     check(any("Present Perfect" in (s.get("text") or "") for s in hw_rem),
           "hw eslatma: mavzu xabarda ko'rsatilgan")
-    check(any("01.12.2026" in (s.get("text") or "") or "2026-12-01" in (s.get("text") or "")
-              for s in hw_rem), "hw eslatma: muddat xabarda")
+    check(any("01.12.2026" in (s.get("text") or "") for s in hw_rem),
+          "hw eslatma: muddat xabarda kun.oy.yil tartibida")
     check(all("<b>Uyga vazifani o'z vaqtida topshirishni unutmang!</b>" in (s.get("text") or "")
               for s in hw_rem),
           "hw eslatma: 'o'z vaqtida topshirishni unutmang' yozuvi QALIN qora yozuvda")
@@ -1153,6 +1157,8 @@ async def main():
     pay_txt = pay_msgs[0].get("text") if pay_msgs else ""
     check("<b>Guruh:</b> IELTS Band 7.0" in pay_txt,
           "to'lov eslatma: 'Guruh:' qalin, guruh nomi oddiy yozuvda")
+    check("<b>Guruh:</b> IELTS Band 7.0\n<b>O'quvchi:</b> Jasur Karimov" in pay_txt,
+          "to'lov eslatma: guruhdan keyin o'quvchi ismi")
     check("<b>Oylik to'lov:</b> 300 000 so'm" in pay_txt,
           "to'lov eslatma: 'Oylik to'lov:' qalin, summa oddiy yozuvda")
     check("<b>Qarzingiz:</b> 300 000 so'm" in pay_txt,

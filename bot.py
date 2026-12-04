@@ -716,9 +716,9 @@ async def btn_student_grades(message: types.Message):
         "So'nggi baholar:",
     ]
     for r in rows[:7]:
-        d = str(r.get("date") or "")[5:]
+        d = _fmt_date(r.get("date"))
         cat = html.escape(str(r.get("category") or ""))
-        lines.append(f"• {d.replace('-', '.')} — {r.get('grade')}/10 ({cat})")
+        lines.append(f"• {d} — {r.get('grade')}/10 ({cat})")
     await message.answer("\n".join(lines), parse_mode="HTML")
 
 
@@ -1099,12 +1099,12 @@ async def broadcast_homework(row: dict) -> int:
         logging.warning(f"homework lookup {hw_id}: {e}")
         return 0
 
-    due = row.get("due_date") or "—"
+    due = _fmt_date(row.get("due_date"))
     text = HW_TEXT.format(
         group_name=html.escape(str(group_name)),
         title=html.escape(str(row.get("title") or "—")),
         description=html.escape(str(row.get("description") or "—")),
-        due_date=html.escape(str(due)),
+        due_date=html.escape(due),
     )
     sent = 0
     for st in studs:
@@ -1185,6 +1185,7 @@ HW_REMINDER_TEXT = (
 PAY_REMINDER_TEXT = (
     "💳 <b>To'lov eslatmasi</b>\n"
     "<b>Guruh:</b> {group_name}\n"
+    "<b>O'quvchi:</b> {student_name}\n"
     "<b>Oylik to'lov:</b> {fee} so'm\n"
     "<b>Qarzingiz:</b> {debt} so'm\n"
     "<b>Iltimos, to'lovni amalga oshiring. Rahmat!</b>"
@@ -1334,6 +1335,7 @@ async def payment_reminder_tick(now: datetime = None) -> int:
             continue
         text = PAY_REMINDER_TEXT.format(
             group_name=html.escape(str(group.get("name") or "—")),
+            student_name=html.escape(str(st.get("name") or "—")),
             fee=_money(group.get("monthly_fee")),
             debt=_money(debt),
         )
