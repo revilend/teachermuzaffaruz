@@ -531,15 +531,9 @@ check(quickOrder.indexOf('resources') >= 0 && quickOrder.indexOf('movies') >= 0,
   const resNotice = cloudStub.db.telegram_outbox.filter(r => /YANGI FOYDALI MANBA/.test(r.text || ''));
   check(resNotice.length >= 1 && resNotice.every(r => r.status === 'pending'),
     'library: manba yuklanganda o‘quvchi telegram botiga xabar navbatga qo‘yildi');
-  check(!!q('[data-lib-act="groups-resource"]') && !!q('.lib-group-names') &&
-        q('.lib-group-names').hidden === true && !!q('[data-lib-act="edit-resource"]'),
-    'library: kartada guruh nomlari yashirin, “Guruhlar” va tahrirlash tugmalari bor');
-  click('[data-lib-act="groups-resource"]');
-  check(q('.lib-group-names').hidden === false && qa('.lib-group-names .chip-class').length === 1,
-    'library: “Guruhlar” bosilganda guruh nomi ko‘rinadi');
-  click('[data-lib-act="groups-resource"]');
-  check(q('.lib-group-names').hidden === true,
-    'library: “Guruhlar” qayta bosilganda guruh nomlari yana yashiriladi');
+  check(!q('[data-lib-act="groups-resource"]') && !q('.lib-group-names') &&
+        qa('#screen .chip-class').length === 0 && !!q('[data-lib-act="edit-resource"]'),
+    'library: kartada guruh nomlari va “Guruhlar” tugmasi yo‘q, tahrirlash tugmasi bor');
   click('[data-lib-act="edit-resource"]');
   check(!!q('#lib-edit-title') && q('#lib-edit-title').value === 'Grammar qo‘llanma' &&
         qa('#lib-groups-form input[type="checkbox"]').length === 1 &&
@@ -867,8 +861,8 @@ check(sharedRows.length === 1 && !!sharedRows[0].title &&
   'library: manba keyinchalik qo‘shilgan guruhga fayllari bilan nusxalandi');
 check(cloudStub.db.library_resources.length === resRowsBeforeShare + 1,
   'library: mavjud guruh takrorlanmadi — faqat bitta yangi qator yozildi');
-check(qa('.lib-group-names .chip-class').length >= 2,
-  'library: manba kartasida ikkala guruh chipi mavjud (Guruhlar bosilganda ko‘rinadi)');
+check(qa('#screen .chip-class').length === 0 && !q('[data-lib-act="groups-resource"]'),
+  'library: ikkala guruh nomi kartada ko‘rinmaydi — faqat tahrirlash ichida');
 
 /* --- Film: keyinchalik yangi guruhga qo'shish --- */
 forceNav('movies');
@@ -887,8 +881,8 @@ const sharedMovies = cloudStub.db.library_movies.filter(r => String(r.group_id) 
 check(cloudStub.db.library_movies.length === movRowsBeforeShare + 1 && sharedMovies.length === 1 &&
       !!sharedMovies[0].video_url,
   'library: film yangi guruhga video havolasi bilan nusxalandi');
-check(qa('.lib-group-names .chip-class').length >= 2,
-  'library: film kartasida ikkala guruh chipi mavjud (Guruhlar bosilganda ko‘rinadi)');
+check(qa('#screen .chip-class').length === 0 && !q('[data-lib-act="groups-movie"]'),
+  'library: film kartasida guruh nomlari ko‘rinmaydi — faqat tahrirlash ichida');
 
 forceNav('students');
 if (q('[data-act="filter-group-all"]')) clickAct('filter-group-all');

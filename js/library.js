@@ -202,11 +202,6 @@
     });
     return out;
   }
-  function libGroupsChips(share) {
-    return shareGroupIds(share).map(function (gid) {
-      return '<span class="chip-class lib-group-chip">' + esc(groupName(gid) || '—') + '</span>';
-    }).join('');
-  }
   function isStudentUser() { return !isTeacher() && !isSupport(); }
   function currentStudent() { return isStudentUser() ? linkedStudent() : null; }
 
@@ -560,10 +555,7 @@
       '      <button type="button" class="btn btn-xs danger" data-lib-act="del-resource" data-id="' + esc(primary.id) + '" aria-label="' + esc(t("O'chirish")) + '">' + libIco('trash', 14) + '</button>\n' +
       '    </div>\n' +
       '  </div>\n' +
-      '  <div class="lib-card-groups">' +
-      '    <div class="lib-group-names" hidden>' + libGroupsChips(share) + '</div>\n' +
-      '    <button type="button" class="btn btn-xs ghost" data-lib-act="groups-resource" data-id="' + esc(primary.id) + '" aria-expanded="false">' + libIco('groups', 13) + ' ' + t('Guruhlar') + '</button>\n' +
-      '  </div>\n' +
+
       '  <div class="muted small">' + files.length + ' ta fayl · ' + fmtDMY(String(share.createdAt || '').slice(0, 10)) + '</div>\n' +
       '  <div class="lib-file-list">' + files.map(fileRowHTML).join('') + '</div>\n' +
       '</div>';
@@ -588,10 +580,7 @@
       '      <button type="button" class="btn btn-xs danger" data-lib-act="del-movie" data-id="' + esc(m.id) + '" aria-label="' + esc(t("O'chirish")) + '">' + libIco('trash', 14) + '</button>\n' +
       '    </div>\n' +
       '  </div>\n' +
-      '  <div class="lib-card-groups">' +
-      '    <div class="lib-group-names" hidden>' + libGroupsChips(share) + '</div>\n' +
-      '    <button type="button" class="btn btn-xs ghost" data-lib-act="groups-movie" data-id="' + esc(m.id) + '" aria-expanded="false">' + libIco('groups', 13) + ' ' + t('Guruhlar') + '</button>\n' +
-      '  </div>\n' +
+
       '  <div class="row between lib-movie-meta">\n' +
       '    <span class="muted small">' + fmtDMY(String(share.createdAt || '').slice(0, 10)) + '</span>\n' +
       '    ' + subBadge + '\n' +
@@ -1874,17 +1863,6 @@
     var act = b.getAttribute('data-lib-act');
     var id = b.getAttribute('data-id') || '';
     if (act === 'add-resource') { e.preventDefault(); openResourceModal(); }
-    else if (act === 'groups-resource' || act === 'groups-movie') {
-      e.preventDefault();
-      var card = b.closest ? b.closest('.lib-card') : null;
-      var names = card ? card.querySelector('.lib-group-names') : null;
-      if (names) {
-        var willOpen = names.hasAttribute('hidden');
-        if (willOpen) names.removeAttribute('hidden');
-        else names.setAttribute('hidden', '');
-        b.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-      }
-    }
     else if (act === 'edit-resource') { e.preventDefault(); openEditModal('resource', id); }
     else if (act === 'edit-movie') { e.preventDefault(); openEditModal('movie', id); }
     else if (act === 'save-edit') {
