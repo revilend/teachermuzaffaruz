@@ -270,6 +270,7 @@
       title: r.title || '',
       videoUrl: r.video_url || '',
       videoName: r.video_name || '',
+      allowDownload: r.allow_download === true || r.allow_download === 'true',
       createdAt: r.created_at || ''
     };
   }
@@ -565,6 +566,9 @@
     var primary = (share.rows && share.rows[0]) || share;
     var m = primary;
     var meta = cuesMetaAll().filter(function (c) { return String(c.movieDbId) === String(m.dbId); })[0];
+    var dlBadge = m.allowDownload
+      ? '<span class="pill">' + libIco('download', 12) + ' ' + esc(t('Yuklab olish mumkin')) + '</span>'
+      : '';
     var subBadge = meta && meta.status === 'ready'
       ? '<span class="pill lib-sub-ok">' + libIco('cc', 12) + ' ' + esc(meta.lang || 'sub') + '</span>'
       : (meta && (meta.status === 'pending' || meta.status === 'processing')
@@ -583,7 +587,7 @@
 
       '  <div class="row between lib-movie-meta">\n' +
       '    <span class="muted small">' + fmtDMY(String(share.createdAt || '').slice(0, 10)) + '</span>\n' +
-      '    ' + subBadge + '\n' +
+      '    <span class="row" style="gap:6px">' + dlBadge + subBadge + '</span>\n' +
       '  </div>\n' +
       '  <button type="button" class="btn btn-ghost btn-sm btn-block" data-lib-act="movie-open" data-id="' + esc(m.id) + '">' + libIco('play', 15) + ' ' + t('Ko\'rish') + '</button>\n' +
       '</div>';
@@ -632,6 +636,8 @@
     var m = String((e && (e.message || e.error || e.details)) || e || 'xatolik');
     if (/could not find the table|does not exist|schema cache|PGRST205/i.test(m)) {
       m += " — Supabase'da supabase.sql 18-bo'limini Run qiling";
+    } else if (/allow_download/i.test(m)) {
+      m += " — Supabase'da supabase.sql faylidagi 'library_movies allow_download' qatorini Run qiling";
     }
     return m;
   }
@@ -856,6 +862,15 @@
       '</div>\n' +
       '<label class="field-label" for="lib-edit-title">' + t(kind === 'movie' ? 'Film nomi' : 'Nomi') + '</label>\n' +
       '<input class="input" id="lib-edit-title" type="text" value="' + esc(row.title) + '" />\n' +
+      (kind === 'movie'
+        ? '<div class="switch-row">\n' +
+          '  <span class="switch-row-label">' + libIco('download', 16) + ' ' + t('Yuklab olishga ruxsat') + '</span>\n' +
+          '  <button type="button" class="switch' + (row.allowDownload ? ' on' : '') + '" id="lib-edit-download"\n' +
+          '          data-lib-act="movie-dl-toggle" role="switch" aria-checked="' + (row.allowDownload ? 'true' : 'false') + '"\n' +
+          '          aria-label="' + esc(t('Yuklab olishga ruxsat')) + '"></button>\n' +
+          '</div>\n' +
+          '<p class="muted small">' + t("O'chirilgan bo'lsa o'quvchilar filmni yuklab ololmaydi") + '</p>\n'
+        : '') +
       '<label class="field-label" style="margin-top:8px">' + t('Guruhlar') + '</label>\n' +
       '<div class="lib-group-list" id="lib-groups-form">' + groups.map(function (g) {
         var checked = cur.indexOf(String(g.id)) >= 0;
@@ -909,6 +924,39 @@
     writeList(kind === 'movie' ? KEYS.movies : KEYS.resources, all);
   }
 
+  /* Filmni yuklab olishga ruxsat — barcha guruh nusxalariga bir xil yoziladi */
+  async function setMovieDownload(row, allowed) {
+    var rows = shareRows('movie', row);
+    var c = libClient();
+    if (!c) throw new Error("Baza bilan aloqa yo'q");
+    var mode = await libStoreMode(c);
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r.dbId == null) continue;
+      if (mode === 'kv') {
+        var key = KV.mov + r.dbId;
+        var raw = (await libKvGet(c, key)) || {
+          id: r.dbId, group_id: groupDbId(r.groupId), title: r.title,
+          video_url: r.videoUrl, video_name: r.videoName || '', created_at: r.createdAt
+        };
+        raw.allow_download = !!allowed;
+        await libKvPut(c, key, raw);
+      } else {
+        var res = await c.from('library_movies').update({ allow_download: !!allowed }).eq('id', r.dbId);
+        if (res && res.error) throw res.error;
+      }
+    }
+    var ids = {};
+    rows.forEach(function (x) { ids[x.id] = 1; });
+    writeList(KEYS.movies, moviesAll().map(function (x) {
+      if (!ids[x.id]) return x;
+      var nx = {};
+      for (var k in x) nx[k] = x[k];
+      nx.allowDownload = !!allowed;
+      return nx;
+    }));
+  }
+
   async function saveEdit(kind, id) {
     if (!isTeacher()) { toast("Ruxsat yo'q", 'error'); return; }
     var row = (kind === 'movie' ? moviesAll() : resourcesAll()).filter(function (x) { return x.id === id; })[0];
@@ -928,8 +976,12 @@
     var next = checked.slice().sort().join(',');
     var btn = $('[data-lib-act="save-edit"]');
     if (btn) btn.disabled = true;
+    var dlBtn = $('#lib-edit-download');
+    var dlAllowed = !!(dlBtn && dlBtn.classList.contains('on'));
+    var dlChanged = kind === 'movie' && !!dlBtn && dlAllowed !== !!row.allowDownload;
     try {
       if (title !== row.title) await renameShare(kind, row, title);
+      if (dlChanged) await setMovieDownload(row, dlAllowed);
     } catch (e) {
       if (btn) btn.disabled = false;
       libShowError("Saqlab bo'lmadi: " + libErrText(e));
@@ -977,14 +1029,17 @@
       if (mode === 'kv') {
         var mid = libKvId('m');
         var rawM = { id: mid, group_id: gdb, title: src.title, video_url: src.videoUrl,
-          video_name: src.videoName || '', created_at: nowIso };
+          video_name: src.videoName || '', allow_download: !!src.allowDownload, created_at: nowIso };
         await libKvPut(c, KV.mov + mid, rawM);
         return mapMovie(rawM);
       }
-      var mres = await c.from('library_movies').insert({
+      var movieIns = {
         group_id: gdb, title: src.title, video_url: src.videoUrl,
         video_name: src.videoName || '', created_at: nowIso
-      }).select();
+      };
+      /* ustun eski bazada bo'lmasa ham nusxa yozilaveradi */
+      if (src.allowDownload) movieIns.allow_download = true;
+      var mres = await c.from('library_movies').insert(movieIns).select();
       if (mres.error) throw mres.error;
       var movie = mapMovie((mres.data && mres.data[0]) || { id: 'local' + Date.now(), group_id: gdb,
         title: src.title, video_url: src.videoUrl, video_name: src.videoName || '', created_at: nowIso });
@@ -1251,6 +1306,13 @@
       try { window.open(u, '_blank'); } catch (err) { /* hech narsa */ }
     }
   }
+  function libDownloadMovie(id) {
+    var m = moviesAll().filter(function (x) { return x.id === id; })[0];
+    if (!m) return;
+    if (!m.allowDownload) { toast("Ustoz yuklab olishni cheklagan", 'error'); return; }
+    libDownload(m.videoUrl, movieFileName(m));
+  }
+
   async function libDownloadResource(id) {
     var row = resourcesAll().filter(function (x) { return x.id === id; })[0];
     if (!row) return;
@@ -1279,6 +1341,9 @@
         '  <div class="lib-card-head"><strong>' + libIco('film', 15) + ' ' + esc(m.title) + '</strong></div>\n' +
         '  <div class="muted small">' + (mins ? t('Ko\'rilgan:') + ' ' + mins + ' ' + t('daqiqa') : t("Hali ko'rilmagan")) + '</div>\n' +
         '  <button type="button" class="btn btn-primary btn-sm btn-block" data-lib-act="movie-open" data-id="' + esc(m.id) + '">' + libIco('play', 15) + ' ' + t('Ko\'rish') + '</button>\n' +
+        (m.allowDownload
+          ? '  <button type="button" class="btn btn-ghost btn-xs btn-block lib-dl-all" data-lib-act="dl-movie" data-id="' + esc(m.id) + '">' + libIco('download', 14) + ' ' + t('Yuklab olish') + '</button>\n'
+          : '') +
         '</div>';
     }).join('');
   }
@@ -1288,12 +1353,20 @@
     return watchAll().filter(function (w) { return String(w.movieDbId) + ':' + String(w.sid) === key; })[0] || null;
   }
 
+  function movieFileName(m) {
+    var name = String((m && (m.videoName || m.title)) || 'film');
+    return /\.[a-z0-9]{2,5}$/i.test(name) ? name : name + '.mp4';
+  }
+
   function moviePlayerHTML(m, st) {
     var w = st ? watchFor(m.dbId, st.id) : null;
     var watched = Math.floor(((w && w.seconds) || 0) / 60);
     return '<div class="lib-player-wrap" id="lib-player-wrap">\n' +
       '  <div class="lib-player-top">\n' +
       '    <button type="button" class="btn btn-xs ghost" data-lib-act="movie-back">' + libIco('close', 14) + ' ' + t('Orqaga') + '</button>\n' +
+      (m.allowDownload
+        ? '    <a class="btn btn-xs ghost" href="' + esc(m.videoUrl) + '" download data-lib-dl data-url="' + esc(m.videoUrl) + '" data-name="' + esc(movieFileName(m)) + '">' + libIco('download', 14) + ' ' + t('Yuklab olish') + '</a>\n'
+        : '') +
       '    <span class="lib-player-title">' + esc(m.title) + '</span>\n' +
       '  </div>\n' +
       '  <div class="lib-video-box">\n' +
@@ -1882,6 +1955,13 @@
       saveGroups(kind, id, checked);
     }
     else if (act === 'dl-resource') { e.preventDefault(); libDownloadResource(id); }
+    else if (act === 'dl-movie') { e.preventDefault(); libDownloadMovie(id); }
+    else if (act === 'movie-dl-toggle') {
+      e.preventDefault();
+      var on = !b.classList.contains('on');
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
     else if (act === 'save-resource') { e.preventDefault(); saveResource(); }
     else if (act === 'del-resource') { e.preventDefault(); confirmDelete('resource', id); }
     else if (act === 'do-del-resource') { e.preventDefault(); doDeleteResource(id); }
@@ -1975,7 +2055,11 @@
       'Kamida bitta guruhni tanlang': 'Choose at least one group',
       'Tahrirlash': 'Edit',
       'Saqlandi ✓': 'Saved ✓',
-      "Nomi bo'sh bo'lmasin": 'Title must not be empty'
+      "Nomi bo'sh bo'lmasin": 'Title must not be empty',
+      'Yuklab olishga ruxsat': 'Allow downloads',
+      "O'chirilgan bo'lsa o'quvchilar filmni yuklab ololmaydi": 'When off, students cannot download the movie',
+      'Yuklab olish mumkin': 'Download allowed',
+      'Ustoz yuklab olishni cheklagan': 'The teacher disabled downloads'
     });
   }
 

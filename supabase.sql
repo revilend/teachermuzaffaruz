@@ -501,6 +501,10 @@ create table if not exists public.library_movies (
 create index if not exists library_movies_group_idx
   on public.library_movies (group_id, created_at desc);
 
+-- Ustoz filmni yuklab olishga ruxsat beradimi (standart: yo'q)
+alter table public.library_movies
+  add column if not exists allow_download boolean not null default false;
+
 -- Subtitrlar: ustoz yuklagan (lang='manual') yoki bot avtomatik tayyorlagan.
 -- status: pending → processing → ready | failed
 create table if not exists public.library_movie_cues (
