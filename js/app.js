@@ -673,9 +673,9 @@ const CloudSync = (function () {
         return q;
       };
       let res = await makeQuery(baseCols + ', attachment');
-      /* attachment ustuni hali ochilmagan bo'lsa — faylsiz ustunlar bilan o'qiladi */
+      /* attachment/edited_at ustunlari hali ochilmagan bo'lsa — eng eski ustunlar bilan */
       if (res.error && (res.error.code === 'PGRST204' || res.error.code === '42703')) {
-        res = await makeQuery(baseCols);
+        res = await makeQuery('id, student_id, sender, text, created_at');
       }
       if (res.error) { if (missing(res.error)) hasMessages = false; return false; }
       /* Ilova paydo bo'lganda DB qatorlari keshga qayta qo'shilmasin —
@@ -689,14 +689,16 @@ const CloudSync = (function () {
         return !!(m.id && String(m.id).charAt(0) === 'l');
       });
       res.data.forEach(function (r) {
+        /* Biriktirma alohida ustunda yoki matn ichidagi belgi bilan saqlangan bo'lishi mumkin */
+        const parsed = decodeChatText(r.text);
         cache.push({
           id: 'm' + r.id,
           sid: sid == null ? 's' + r.student_id : sid,
           sender: r.sender,
-          text: r.text,
+          text: parsed.text,
           createdAt: r.created_at,
           editedAt: r.edited_at || '',
-          attachment: parseAttachment(r.attachment)
+          attachment: parseAttachment(r.attachment) || parsed.attachment
         });
       });
       store.set(K.messages, cache);
@@ -1470,6 +1472,25 @@ const CloudSync = (function () {
     };
   }
 
+  /* Biriktirma uchun alohida ustun bo'lmasa, u matnning boshiga maxsus belgi bilan
+     yoziladi: [[ETFILE]]{json}\nmatn. Shunday qilib fayl eski bazada ham saqlanadi. */
+  const CHAT_FILE_TAG = '[[ETFILE]]';
+  function encodeChatText(text, att) {
+    const a = parseAttachment(att);
+    const body = String(text == null ? '' : text);
+    if (!a) return body;
+    return CHAT_FILE_TAG + JSON.stringify(a) + '\n' + body;
+  }
+  function decodeChatText(raw) {
+    const s = String(raw == null ? '' : raw);
+    if (s.indexOf(CHAT_FILE_TAG) !== 0) return { text: s, attachment: null };
+    const nl = s.indexOf('\n');
+    const json = s.slice(CHAT_FILE_TAG.length, nl >= 0 ? nl : s.length);
+    let att = null;
+    try { att = parseAttachment(JSON.parse(json)); } catch (e) { att = null; }
+    return { text: nl >= 0 ? s.slice(nl + 1) : '', attachment: att };
+  }
+
   /* Chat faylini Storage/R2'dan o'chiradi (xabar o'chirilganda) */
   async function removeChatAttachment(att) {
     const a = parseAttachment(att);
@@ -1501,9 +1522,11 @@ const CloudSync = (function () {
     const dbId = messageDbId(localId);
     if (!ready() || !hasMessages || dbId == null) return true;
     try {
-      let res = await client.from('messages').update({ text: text, edited_at: msg.editedAt }).eq('id', dbId);
+      /* Fayl biriktirmasi matn ichida saqlangan bo'lsa — u saqlanib qoladi */
+      const dbText = encodeChatText(text, msg.attachment);
+      let res = await client.from('messages').update({ text: dbText, edited_at: msg.editedAt }).eq('id', dbId);
       if (res.error && (res.error.code === 'PGRST204' || res.error.code === '42703')) {
-        res = await client.from('messages').update({ text: text }).eq('id', dbId);
+        res = await client.from('messages').update({ text: dbText }).eq('id', dbId);
       }
       if (res.error) throw res.error;
     } catch (e) {
@@ -1542,28 +1565,27 @@ const CloudSync = (function () {
     const dbId = await ensureDbId(sid);
     if (dbId == null) return msg;
     try {
-      const row = { student_id: dbId, sender: sender, text: body };
+      /* Biriktirma har doim matn ichida (maxsus belgi bilan) saqlanadi — shu bilan
+         messages.attachment ustuni bo'lmagan bazada ham fayl yo'qolmaydi. */
+      const row = { student_id: dbId, sender: sender, text: encodeChatText(body, att) };
       if (att) row.attachment = att;
       let res = await client.from('messages').insert(row).select();
-      /* messages.attachment ustuni yo'q bo'lsa faylni saqlab bo'lmaydi —
-         bo'sh xabar yozilmasin: lokal nusxa olib tashlanadi va null qaytadi. */
-      if (res.error && att && (res.error.code === 'PGRST204' || res.error.code === '42703')) {
-        console.warn('[cloud] messages.attachment ustuni yo\'q — supabase-columns.sql ni ishga tushiring');
-        store.set(K.messages, store.get(K.messages, []).filter(function (m) { return m.id !== msg.id; }));
-        updateChatView();
-        return null;
+      /* attachment ustuni hali ochilmagan bo'lsa — biriktirma matn ichida qoladi */
+      if (res.error && (res.error.code === 'PGRST204' || res.error.code === '42703')) {
+        res = await client.from('messages').insert({ student_id: dbId, sender: sender, text: encodeChatText(body, att) }).select();
       }
       if (res.error) { if (missing(res.error)) hasMessages = false; return msg; }
       const c = store.get(K.messages, []);
       const i = c.findIndex(function (m) { return m.id === msg.id; });
       if (i >= 0) {
+        const saved = res.data[0] || {};
         c[i] = {
-          id: 'm' + res.data[0].id,
+          id: 'm' + saved.id,
           sid: sid,
           sender: sender,
           text: body,
-          createdAt: res.data[0].created_at,
-          attachment: parseAttachment(res.data[0].attachment) || att
+          createdAt: saved.created_at,
+          attachment: parseAttachment(saved.attachment) || decodeChatText(saved.text).attachment || att
         };
         store.set(K.messages, c);
       }
@@ -15336,9 +15358,8 @@ function sendChatFile(file, inputEl) {
     })
     .then(function (saved) {
       updateChatView();
-      if (!saved) {
-        if (uploadedUrl) { try { deleteFileFromR2(uploadedUrl); } catch (e) { /* ortiqcha fayl tozalanadi */ } }
-        toast("Faylni saqlab bo'lmadi: Supabase'da messages.attachment ustuni yo'q (supabase-columns.sql ni ishga tushiring)", 'error');
+      if (!saved || String(saved.id || '').charAt(0) === 'l') {
+        toast("Fayl serverga saqlanmadi — internet aloqasini tekshirib, qayta yuboring", 'error');
         return;
       }
       toast(t('Fayl yuborildi'));
