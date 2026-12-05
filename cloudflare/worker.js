@@ -33,7 +33,7 @@ const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, HEAD, OPTIONS",
   "Access-Control-Allow-Headers":
-    "Content-Type, Authorization, x-file-path, x-file-type, x-file-name",
+    "Content-Type, Authorization, x-file-path, x-file-type, x-file-name, x-file-prefix",
   "Access-Control-Expose-Headers": "Content-Length, ETag",
   "Access-Control-Max-Age": "86400",
 };
@@ -64,6 +64,42 @@ function makeSafeName(name) {
     .replace(/[^a-zA-Z0-9._-]/g, "_")
     .replace(/_{2,}/g, "_")
     .slice(-180) || "file";
+}
+
+/* Brauzer ba'zi fayllarda Content-Type yubormaydi (bo'sh yoki octet-stream).
+   Unda tur kengaytmadan aniqlanadi — aks holda rasm/video chatda ko'rinmaydi,
+   fayl yuklab olinmaydi. */
+const MIME_BY_EXT = {
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif",
+  webp: "image/webp", avif: "image/avif", svg: "image/svg+xml",
+  heic: "image/heic", bmp: "image/bmp", ico: "image/x-icon",
+  mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm",
+  mkv: "video/x-matroska", ogv: "video/ogg",
+  mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", ogg: "audio/ogg",
+  oga: "audio/ogg", opus: "audio/opus", aac: "audio/aac", amr: "audio/amr",
+  flac: "audio/flac", weba: "audio/webm",
+  pdf: "application/pdf",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  txt: "text/plain; charset=utf-8", csv: "text/csv; charset=utf-8",
+  json: "application/json; charset=utf-8",
+  zip: "application/zip", rar: "application/vnd.rar", "7z": "application/x-7z-compressed",
+  apk: "application/vnd.android.package-archive", epubs: "application/epub+zip",
+  epub: "application/epub+zip", srt: "text/plain; charset=utf-8",
+};
+
+function guessType(key, declared) {
+  const t = String(declared || "").trim();
+  const ext = /\.[a-z0-9]{1,10}$/i.exec(String(key || ""));
+  const guessed = ext ? MIME_BY_EXT[ext[0].slice(1).toLowerCase()] || "" : "";
+  if (!t || /^application\/octet-stream$/i.test(t) || t === "binary/octet-stream") {
+    return guessed || t || "application/octet-stream";
+  }
+  return t;
 }
 
 function publicBase(env) {
@@ -390,6 +426,8 @@ export default {
         originalName = String(request.headers.get("x-file-name") || "");
         bodyData = await request.arrayBuffer();
       }
+
+      fileType = guessType(key, fileType);
 
       if (!bodyData || bodyData.byteLength === 0) {
         return jsonResp({ ok: false, error: "Fayl bo'sh" }, 400);
