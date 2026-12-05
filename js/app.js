@@ -1574,7 +1574,7 @@ const CloudSync = (function () {
       if (res.error && (res.error.code === 'PGRST204' || res.error.code === '42703')) {
         res = await client.from('messages').insert({ student_id: dbId, sender: sender, text: encodeChatText(body, att) }).select();
       }
-      if (res.error) { if (missing(res.error)) hasMessages = false; return msg; }
+      if (res.error) { if (missing(res.error)) hasMessages = false; dropLocalIfMedia(msg, att); return msg; }
       const c = store.get(K.messages, []);
       const i = c.findIndex(function (m) { return m.id === msg.id; });
       if (i >= 0) {
@@ -1589,9 +1589,22 @@ const CloudSync = (function () {
         };
         store.set(K.messages, c);
       }
+      msg.persisted = true;
       updateChatView();
-    } catch (e) { console.warn('[cloud] msg:', (e && e.message) || e); }
+    } catch (e) {
+      console.warn('[cloud] msg:', (e && e.message) || e);
+      dropLocalIfMedia(msg, att);
+    }
     return msg;
+  }
+
+  /* Fayl/media bazaga yozilmasa: yuboruvchida qolib ketadigan "yuborilgandek"
+     pufakchani olib tashlaymiz (matnli xabar avvalgidek qoladi). */
+  function dropLocalIfMedia(msg, att) {
+    if (!att) return;
+    store.set(K.messages, store.get(K.messages, []).filter(function (m) { return m.id !== msg.id; }));
+    msg.failed = true;
+    updateChatView();
   }
 
   /* --- O'chirish: bog'liq qatorlar bilan birga --- */
@@ -6598,7 +6611,7 @@ function studentPortal() {
     ${chatHint()}
     <div class="chat-list" id="chat-list">${chatListHTML(st.id, 'student')}</div>
     <div class="chat-input-row">
-      <label class="chat-attach" title="${esc(t('Fayl yoki media yuborish'))}">${ico('paperclip', 18)}<input type="file" class="chat-file-input" hidden /></label>
+      <label class="chat-attach" title="${esc(t('Fayl yoki media yuborish'))}">${ico('paperclip', 18)}<input type="file" class="chat-file-input" tabindex="-1" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" /></label>
       <input class="input" id="chat-input" placeholder="${t('Muzaffar Amirovga xabar yozing...')}" autocomplete="off" />
       <button type="button" class="btn btn-primary" data-act="send-chat">${t('Yuborish')}</button>
     </div>
@@ -15276,7 +15289,7 @@ function openChat(sid) {
     ${chatHint()}
     <div class="chat-list" id="chat-list">${chatListHTML(sid, 'teacher')}</div>
     <div class="chat-input-row">
-      <label class="chat-attach" title="${esc(t('Fayl yoki media yuborish'))}">${ico('paperclip', 18)}<input type="file" class="chat-file-input" hidden /></label>
+      <label class="chat-attach" title="${esc(t('Fayl yoki media yuborish'))}">${ico('paperclip', 18)}<input type="file" class="chat-file-input" tabindex="-1" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" /></label>
       <input class="input" id="chat-input" placeholder="${t('Xabar yozing...')}" autocomplete="off" />
       <button type="button" class="btn btn-primary" data-act="send-chat">Yuborish</button>
     </div>`);
@@ -15358,8 +15371,8 @@ function sendChatFile(file, inputEl) {
     })
     .then(function (saved) {
       updateChatView();
-      if (!saved || String(saved.id || '').charAt(0) === 'l') {
-        toast("Fayl serverga saqlanmadi — internet aloqasini tekshirib, qayta yuboring", 'error');
+      if (!saved || !saved.persisted) {
+        toast("Fayl yuborilmadi — internetni tekshirib, qayta urinib ko'ring", 'error');
         return;
       }
       toast(t('Fayl yuborildi'));
