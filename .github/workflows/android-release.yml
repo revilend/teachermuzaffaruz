@@ -27,18 +27,35 @@ jobs:
         uses: actions/checkout@v4
 
       - name: JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
 
       - name: Android SDK
-        uses: android-actions/setup-android@v3
+        run: |
+          set -eu
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            echo "::error::Android SDK topilmadi (ANDROID_HOME=$SDK)"
+            exit 1
+          fi
+          SM=$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          if [ -z "$SM" ]; then
+            echo "::error::sdkmanager topilmadi"
+            exit 1
+          fi
+          yes | "$SM" --sdk_root="$SDK" --licenses > /dev/null 2>&1 || true
+          for PKG in "platforms;android-35" "build-tools;35.0.0" "platform-tools"; do
+            "$SM" --sdk_root="$SDK" "$PKG" > /dev/null 2>&1 || echo "$PKG allaqachon o'rnatilgan bo'lishi mumkin"
+          done
+          echo "SDK=$SDK"
+          ls "$SDK/platforms" "$SDK/build-tools"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
       - name: Imzo kaliti
         env:
@@ -77,7 +94,7 @@ jobs:
 
       - name: Tekshiruv (imzo va manifest)
         run: |
-          BT="$ANDROID_HOME/build-tools/35.0.0"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           APK=app/build/outputs/apk/release/app-release.apk
           "$BT/apksigner" verify --verbose "$APK"
           "$BT/aapt2" dump badging "$APK" | grep -E "^package:|targetSdkVersion|launchable-activity"
