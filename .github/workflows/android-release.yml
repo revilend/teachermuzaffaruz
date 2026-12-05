@@ -1,0 +1,117 @@
+name: Android release build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: true
+
+jobs:
+  build-release:
+    name: APK va AAB
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Kodni olish
+        uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Imzo kaliti
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -eu
+          PASS="${KEYSTORE_PASSWORD:-teachermuzaffar-local}"
+          ALIAS="${KEY_ALIAS:-teachermuzaffar}"
+          KPASS="${KEY_PASSWORD:-$PASS}"
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > release-keystore.jks
+            echo "Doimiy imzo kaliti (KEYSTORE_BASE64) ishlatilmoqda."
+          else
+            echo "::warning::KEYSTORE_BASE64 secret yo'q — vaqtinchalik kalit yaratildi. Play'ga chiqarishdan oldin doimiy kalitni secret sifatida qo'shing."
+            keytool -genkeypair -keystore release-keystore.jks -storetype PKCS12 -alias "$ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PASS" -keypass "$KPASS" \
+              -dname "CN=English Teacher, OU=TeacherMuzaffar, O=TeacherMuzaffar, L=Tashkent, C=UZ"
+          fi
+          printf 'storeFile=release-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$PASS" "$ALIAS" "$KPASS" > keystore.properties
+
+      - name: Versiyani aniqlash
+        id: ver
+        run: |
+          VERSION=$(grep -oP "versionName\s+'\K[^']+" app/build.gradle)
+          CODE=$(grep -oP "versionCode\s+\K[0-9]+" app/build.gradle)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: APK va AAB yig'ish
+        run: ./gradlew --no-daemon assembleRelease bundleRelease
+
+      - name: Tekshiruv (imzo va manifest)
+        run: |
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$BT/apksigner" verify --verbose "$APK"
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|targetSdkVersion|launchable-activity"
+
+      - name: Chiqim fayllari
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/EnglishTeacher-${{ steps.ver.outputs.version }}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "out/EnglishTeacher-${{ steps.ver.outputs.version }}.aab"
+          cd out && sha256sum *.apk *.aab > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Artefaktlar
+        uses: actions/upload-artifact@v4
+        with:
+          name: english-teacher-${{ steps.ver.outputs.version }}
+          path: android/out/*
+          if-no-files-found: error
+
+      - name: GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: English Teacher ${{ steps.ver.outputs.version }}
+          fail_on_unmatched_files: true
+          body: |
+            **English Teacher** Android ilovasi — `teachermuzaffar.uz` ni to'liq ekranda ochadi.
+
+            - `EnglishTeacher-${{ steps.ver.outputs.version }}.apk` — telefonga o'rnatish uchun
+            - `EnglishTeacher-${{ steps.ver.outputs.version }}.aab` — Google Play Console'ga yuklash uchun
+            - `SHA256SUMS.txt` — fayl nazorat summasi
+
+            Versiya: `${{ steps.ver.outputs.version }}` (versionCode ${{ steps.ver.outputs.code }}), minSdk 24, targetSdk 35.
+            Yig'ilgan commit: ${{ github.sha }}
+          files: |
+            android/out/EnglishTeacher-${{ steps.ver.outputs.version }}.apk
+            android/out/EnglishTeacher-${{ steps.ver.outputs.version }}.aab
+            android/out/SHA256SUMS.txt
