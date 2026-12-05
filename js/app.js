@@ -661,13 +661,22 @@ const CloudSync = (function () {
   async function fetchMessages(sid) {
     if (!ready() || !hasMessages) return false;
     try {
-      let query = client.from('messages').select('id, student_id, sender, text, created_at').order('created_at', { ascending: true });
+      const baseCols = 'id, student_id, sender, text, created_at, edited_at';
+      let sidDbId = null;
       if (sid != null) {
-        const dbId = dbOfSid(sid);
-        if (dbId == null) return false;
-        query = query.eq('student_id', dbId);
+        sidDbId = dbOfSid(sid);
+        if (sidDbId == null) return false;
       }
-      const res = await query;
+      const makeQuery = function (cols) {
+        let q = client.from('messages').select(cols).order('created_at', { ascending: true });
+        if (sidDbId != null) q = q.eq('student_id', sidDbId);
+        return q;
+      };
+      let res = await makeQuery(baseCols + ', attachment');
+      /* attachment ustuni hali ochilmagan bo'lsa — faylsiz ustunlar bilan o'qiladi */
+      if (res.error && (res.error.code === 'PGRST204' || res.error.code === '42703')) {
+        res = await makeQuery(baseCols);
+      }
       if (res.error) { if (missing(res.error)) hasMessages = false; return false; }
       /* Ilova paydo bo'lganda DB qatorlari keshga qayta qo'shilmasin —
          aks holda har bir realtime yangilanishda xabarlar dublikatlanadi. */
@@ -686,7 +695,8 @@ const CloudSync = (function () {
           sender: r.sender,
           text: r.text,
           createdAt: r.created_at,
-          editedAt: r.edited_at || ''
+          editedAt: r.edited_at || '',
+          attachment: parseAttachment(r.attachment)
         });
       });
       store.set(K.messages, cache);
@@ -1445,10 +1455,46 @@ const CloudSync = (function () {
     return m ? Number(m[1]) : null;
   }
 
+  /* Xabar biriktirmasi (fayl/media) — jsonb yoki eski matn ko'rinishida kelishi mumkin */
+  function parseAttachment(raw) {
+    let v = raw;
+    if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
+    if (!v || typeof v !== 'object' || !v.url) return null;
+    return {
+      url: String(v.url),
+      type: String(v.type || ''),
+      name: String(v.name || ''),
+      size: Number(v.size) || 0,
+      path: String(v.path || ''),
+      bucket: String(v.bucket || '')
+    };
+  }
+
+  /* Chat faylini Storage/R2'dan o'chiradi (xabar o'chirilganda) */
+  async function removeChatAttachment(att) {
+    const a = parseAttachment(att);
+    if (!a || !a.url) return;
+    if (isR2Url(a.url)) { await deleteFileFromR2(a.url); return; }
+    const found = mediaPath(a.url);
+    const filePath = found && found.path ? found.path : a.path;
+    if (!filePath) return;
+    const buckets = found
+      ? [found.bucket].concat(MEDIA_BUCKETS.filter(function (b) { return b !== found.bucket; }))
+      : (a.bucket ? [a.bucket].concat(MEDIA_BUCKETS.filter(function (b) { return b !== a.bucket; })) : MEDIA_BUCKETS);
+    for (let i = 0; i < buckets.length; i++) {
+      try {
+        const rm = await client.storage.from(buckets[i]).remove([filePath]);
+        if (!rm.error) return;
+      } catch (e) { console.warn('[cloud] chat fayl del (' + buckets[i] + '):', (e && e.message) || e); }
+    }
+  }
+
   async function editMessage(localId, text) {
     const cache = store.get(K.messages, []);
     const msg = cache.filter(function (m) { return String(m.id) === String(localId); })[0];
     if (!msg) return false;
+    /* Matnni faqat ustoz tahrirlaydi — o'quvchi o'z xabarini tahrirlay olmaydi */
+    if (msg.sender !== 'teacher') return false;
     msg.text = text;
     msg.editedAt = new Date().toISOString();
     store.set(K.messages, cache);
@@ -1470,20 +1516,25 @@ const CloudSync = (function () {
     const cache = store.get(K.messages, []);
     const msg = cache.filter(function (m) { return String(m.id) === String(localId); })[0];
     if (!msg) return false;
+    const att = parseAttachment(msg.attachment);
     store.set(K.messages, cache.filter(function (m) { return String(m.id) !== String(localId); }));
     const dbId = messageDbId(localId);
-    if (!ready() || !hasMessages || dbId == null) return true;
-    try {
-      const res = await client.from('messages').delete().eq('id', dbId);
-      if (res.error) throw res.error;
-    } catch (e) {
-      console.warn('[cloud] del msg:', (e && e.message) || e);
+    if (ready() && hasMessages && dbId != null) {
+      try {
+        const res = await client.from('messages').delete().eq('id', dbId);
+        if (res.error) throw res.error;
+      } catch (e) {
+        console.warn('[cloud] del msg:', (e && e.message) || e);
+      }
     }
+    if (att) { try { await removeChatAttachment(att); } catch (e) { /* fayl o'chmasa ham xabar o'chadi */ } }
     return true;
   }
 
-  async function sendMessage(sid, sender, text) {
-    const msg = { id: 'l' + Date.now() + Math.random().toString(36).slice(2, 7), sid: sid, sender: sender, text: text, createdAt: new Date().toISOString() };
+  async function sendMessage(sid, sender, text, attachment) {
+    const att = parseAttachment(attachment);
+    const body = String(text == null ? '' : text);
+    const msg = { id: 'l' + Date.now() + Math.random().toString(36).slice(2, 7), sid: sid, sender: sender, text: body, createdAt: new Date().toISOString(), attachment: att };
     const cache = store.get(K.messages, []);
     cache.push(msg);
     store.set(K.messages, cache);
@@ -1491,12 +1542,29 @@ const CloudSync = (function () {
     const dbId = await ensureDbId(sid);
     if (dbId == null) return msg;
     try {
-      const res = await client.from('messages').insert({ student_id: dbId, sender: sender, text: text }).select();
+      const row = { student_id: dbId, sender: sender, text: body };
+      if (att) row.attachment = att;
+      let res = await client.from('messages').insert(row).select();
+      /* messages.attachment ustuni yo'q bo'lsa faylni saqlab bo'lmaydi —
+         bo'sh xabar yozilmasin: lokal nusxa olib tashlanadi va null qaytadi. */
+      if (res.error && att && (res.error.code === 'PGRST204' || res.error.code === '42703')) {
+        console.warn('[cloud] messages.attachment ustuni yo\'q — supabase-columns.sql ni ishga tushiring');
+        store.set(K.messages, store.get(K.messages, []).filter(function (m) { return m.id !== msg.id; }));
+        updateChatView();
+        return null;
+      }
       if (res.error) { if (missing(res.error)) hasMessages = false; return msg; }
       const c = store.get(K.messages, []);
       const i = c.findIndex(function (m) { return m.id === msg.id; });
       if (i >= 0) {
-        c[i] = { id: 'm' + res.data[0].id, sid: sid, sender: sender, text: text, createdAt: res.data[0].created_at };
+        c[i] = {
+          id: 'm' + res.data[0].id,
+          sid: sid,
+          sender: sender,
+          text: body,
+          createdAt: res.data[0].created_at,
+          attachment: parseAttachment(res.data[0].attachment) || att
+        };
         store.set(K.messages, c);
       }
       updateChatView();
@@ -4194,6 +4262,9 @@ const I18N_EN = {
   "O'qituvchi bilan suhbat": "Chat with Teacher",
   "tahrirlangan": "edited",
   "Xabarni o'chirasizmi?": "Delete this message?",
+  "Fayl yoki media yuborish": "Send a file or media",
+  "Fayl yuborildi": "File sent",
+  "Faylni yuklab bo'lmadi. Qayta urinib ko'ring.": "Could not upload the file. Please try again.",
   "Ha": "Yes",
   "Tahrirlash": "Edit",
   "Ustoz ruxsati kerak": "Teacher permission required",
@@ -6505,6 +6576,7 @@ function studentPortal() {
     ${chatHint()}
     <div class="chat-list" id="chat-list">${chatListHTML(st.id, 'student')}</div>
     <div class="chat-input-row">
+      <label class="chat-attach" title="${esc(t('Fayl yoki media yuborish'))}">${ico('paperclip', 18)}<input type="file" class="chat-file-input" hidden /></label>
       <input class="input" id="chat-input" placeholder="${t('Muzaffar Amirovga xabar yozing...')}" autocomplete="off" />
       <button type="button" class="btn btn-primary" data-act="send-chat">${t('Yuborish')}</button>
     </div>
@@ -15077,13 +15149,36 @@ function messagesFor(sid) {
   const uniqueMessages = Array.from(new Map(rows.map(m => [m.id, m])).values());
   return uniqueMessages.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
+/* Chatdagi fayl/media biriktirmasini ko'rsatadi */
+function chatAttachmentHTML(att) {
+  const a = att && att.url ? att : null;
+  if (!a) return '';
+  const url = esc(a.url);
+  const name = esc(a.name || 'Fayl');
+  const type = String(a.type || '').toLowerCase();
+  if (type.indexOf('image/') === 0) {
+    return `<a class="chat-att-link" href="${url}" target="_blank" rel="noopener"><img class="chat-att-img" src="${url}" alt="${name}" loading="lazy" /></a>`;
+  }
+  if (type.indexOf('video/') === 0) {
+    return `<video class="chat-att-video" src="${url}" controls playsinline preload="metadata"></video>`;
+  }
+  if (type.indexOf('audio/') === 0) {
+    return `<audio class="chat-att-audio" src="${url}" controls preload="metadata"></audio>`;
+  }
+  return `<a class="chat-att-file" href="${url}" target="_blank" rel="noopener" download="${name}">${ico('download', 15)}<span>${name}</span></a>`;
+}
 function chatListHTML(sid, viewer) {
   const msgs = messagesFor(sid);
   if (!msgs.length) return `<div class="empty"><span class="empty-ico">${ICON.message}</span>${t("Hozircha xabar yo'q")}</div>`;
+  /* Tahrirlash va o'chirish faqat ustozda: o'quvchi o'z xabarini tahrirlay ham,
+     o'chira ham olmaydi. Ustoz ikkala tomondagi xabarlarni o'chira oladi. */
+  const isTeacherViewer = viewer === 'teacher';
   return msgs.map(function (m) {
     const mine = m.sender === viewer;
     const mid = String(m.id);
-    if (mine && state.chatEditId === mid) {
+    const canEdit = isTeacherViewer && mine && !!String(m.text || '').trim();
+    const canDelete = isTeacherViewer;
+    if (canEdit && state.chatEditId === mid) {
       return `<div class="chat-msg mine chat-editing" data-message-id="${esc(mid)}">
         <input class="input chat-edit-input" id="chat-edit-input" value="${esc(m.text)}" />
         <div class="chat-actions">
@@ -15092,8 +15187,8 @@ function chatListHTML(sid, viewer) {
         </div>
       </div>`;
     }
-    if (mine && state.chatDelId === mid) {
-      return `<div class="chat-msg mine chat-deleting" data-message-id="${esc(mid)}">
+    if (canDelete && state.chatDelId === mid) {
+      return `<div class="chat-msg ${mine ? 'mine' : 'theirs'} chat-deleting" data-message-id="${esc(mid)}">
         <div class="chat-text">${t("Xabarni o'chirasizmi?")}</div>
         <div class="chat-actions">
           <button type="button" class="chat-ico danger" data-act="chat-del-confirm" data-mid="${esc(mid)}" aria-label="${esc(t('Ha'))}">${ico('check', 15)}</button>
@@ -15101,13 +15196,15 @@ function chatListHTML(sid, viewer) {
         </div>
       </div>`;
     }
+    const text = String(m.text || '');
     return `<div class="chat-msg ${mine ? 'mine' : 'theirs'}" data-message-id="${esc(mid)}">
-      <div class="chat-text">${esc(m.text)}${m.editedAt ? ` <span class="chat-edited">(${t('tahrirlangan')})</span>` : ''}</div>
+      ${chatAttachmentHTML(m.attachment)}
+      ${text ? `<div class="chat-text">${esc(text)}${m.editedAt ? ` <span class="chat-edited">(${t('tahrirlangan')})</span>` : ''}</div>` : ''}
       <div class="chat-foot">
         <span class="chat-time">${fmtHM(m.createdAt)}</span>
-        ${mine ? `<span class="chat-actions">
-          <button type="button" class="chat-ico" data-act="chat-edit" data-mid="${esc(mid)}" aria-label="${esc(t('Tahrirlash'))}">${ico('brush', 14)}</button>
-          <button type="button" class="chat-ico danger" data-act="chat-del" data-mid="${esc(mid)}" aria-label="${esc(t('O\'chirish'))}">${ico('trash', 14)}</button>
+        ${(canEdit || canDelete) ? `<span class="chat-actions">
+          ${canEdit ? `<button type="button" class="chat-ico" data-act="chat-edit" data-mid="${esc(mid)}" aria-label="${esc(t('Tahrirlash'))}">${ico('brush', 14)}</button>` : ''}
+          ${canDelete ? `<button type="button" class="chat-ico danger" data-act="chat-del" data-mid="${esc(mid)}" aria-label="${esc(t("O'chirish"))}">${ico('trash', 14)}</button>` : ''}
         </span>` : ''}
       </div>
     </div>`;
@@ -15157,6 +15254,7 @@ function openChat(sid) {
     ${chatHint()}
     <div class="chat-list" id="chat-list">${chatListHTML(sid, 'teacher')}</div>
     <div class="chat-input-row">
+      <label class="chat-attach" title="${esc(t('Fayl yoki media yuborish'))}">${ico('paperclip', 18)}<input type="file" class="chat-file-input" hidden /></label>
       <input class="input" id="chat-input" placeholder="${t('Xabar yozing...')}" autocomplete="off" />
       <button type="button" class="btn btn-primary" data-act="send-chat">Yuborish</button>
     </div>`);
@@ -15203,6 +15301,55 @@ function sendChat() {
     .then(function () {
       updateChatView();
       if (sendBtn) sendBtn.disabled = false;
+    });
+}
+
+/* Fayl yoki media yuborish (ustoz ham, o'quvchi ham) */
+function sendChatFile(file, inputEl) {
+  const c = activeChat();
+  if (!c || !file) return;
+  const MAX = 100 * 1024 * 1024; /* 100MB — R2 chegarasi */
+  if (Number(file.size) > MAX) {
+    toast("Fayl hajmi 100 MB dan oshmasligi kerak", 'error');
+    if (inputEl) inputEl.value = '';
+    return;
+  }
+  const st = studentById(c.sid);
+  const folder = 'chat/' + (st && st.dbId != null ? st.dbId : c.sid);
+  const label = document.querySelector('.chat-attach');
+  if (label) label.classList.add('busy');
+  toast(t('Yuklanmoqda...'));
+  let uploadedUrl = '';
+  Promise.resolve(uploadFileToR2(file, folder))
+    .then(function (up) {
+      if (!up || !up.url) throw new Error('yuklanmadi');
+      uploadedUrl = String(up.url);
+      const att = {
+        url: up.url,
+        type: file.type || '',
+        name: file.name || up.name || 'file',
+        size: Number(file.size) || 0,
+        path: up.path || '',
+        bucket: up.bucket || ''
+      };
+      return CloudSync.sendMessage(c.sid, c.viewer, '', att);
+    })
+    .then(function (saved) {
+      updateChatView();
+      if (!saved) {
+        if (uploadedUrl) { try { deleteFileFromR2(uploadedUrl); } catch (e) { /* ortiqcha fayl tozalanadi */ } }
+        toast("Faylni saqlab bo'lmadi: Supabase'da messages.attachment ustuni yo'q (supabase-columns.sql ni ishga tushiring)", 'error');
+        return;
+      }
+      toast(t('Fayl yuborildi'));
+    })
+    .catch(function (e) {
+      console.warn('[chat] file:', (e && e.message) || e);
+      toast(t("Faylni yuklab bo'lmadi. Qayta urinib ko'ring."), 'error');
+    })
+    .then(function () {
+      if (label) label.classList.remove('busy');
+      if (inputEl) inputEl.value = '';
     });
 }
 
@@ -16343,6 +16490,11 @@ document.addEventListener('input', function (e) {
 document.addEventListener('change', function (e) {
   const t = e.target;
   if (!t) return;
+  /* Chat: fayl/media tanlandi (ustoz va o'quvchi) */
+  if (t.classList && t.classList.contains('chat-file-input') && t.files && t.files[0]) {
+    sendChatFile(t.files[0], t);
+    return;
+  }
   /* Mock builder: matn/select/checkbox maydonlari */
   const mb = t.getAttribute ? t.getAttribute('data-mb') : '';
   if (mb && state.mockBuilder) {

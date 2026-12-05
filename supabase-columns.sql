@@ -296,6 +296,7 @@ select public.et_add_col('homework', 'attachments', 'jsonb default ''[]''::jsonb
 
 -- Xabarlar
 select public.et_add_col('messages', 'edited_at', 'timestamptz');
+select public.et_add_col('messages', 'attachment', 'jsonb');
 
 -- Speaking topshiriqlari
 select public.et_add_col('speaking_submissions', 'student_id', 'bigint references public.students (id) on delete cascade');
