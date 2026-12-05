@@ -11,3 +11,17 @@ venv/
 
 # skrinshotlar
 artifacts/
+
+# Android build chiqimlari va imzo kalitlari
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+android/*.jks
+android/release/
+android/.idea/
+*.iml
+
+# APK/AAB chiqimlari
+release/
