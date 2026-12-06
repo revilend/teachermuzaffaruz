@@ -481,7 +481,7 @@ def _movie_parse_ts(value):
 def _movie_max_percent(started_at, duration: int) -> int:
     """Ochilgandan beri o'tgan vaqtga mos eng yuqori foiz.
 
-    Foiz endi faqat tugmaga bog'liq emas: 90 daqiqalik filmning 25% i uchun
+    O'quvchi tugma bosmaydi: 90 daqiqalik filmning 25% i uchun
     kamida ~22 daqiqa vaqt o'tgan bo'lishi kerak. Davomiylik noma'lum bo'lsa
     (masalan, fayl ko'rinishida yuborilgan) cheklov qo'yilmaydi.
     """
@@ -556,7 +556,7 @@ def _movie_view_init(token: str, user, duration: int = 0) -> None:
     now = datetime.now(timezone.utc).isoformat()
     duration = int(duration or 0)
     payload = {
-        "started_at": now, "last_event_at": now, "updated_at": now,
+        "last_event_at": now, "updated_at": now,
         "student_id": _movie_student_id(uid), "trusted": duration > 0,
     }
     if duration > 0:
@@ -565,6 +565,8 @@ def _movie_view_init(token: str, user, duration: int = 0) -> None:
         rows = (supabase.table(MOVIE_VIEW_TABLE).select("id, opens")
                 .eq("movie_token", token).eq("telegram_user_id", uid).limit(1).execute().data)
         if rows:
+            # Birinchi ochilgan vaqt saqlanadi — qayta ochish ko'rish foizini
+            # nolga qaytarmaydi (foiz shu vaqtdan hisoblanadi).
             payload["opens"] = int(rows[0].get("opens") or 0) + 1
             _movie_view_write(payload, rows[0]["id"])
         else:
@@ -572,7 +574,8 @@ def _movie_view_init(token: str, user, duration: int = 0) -> None:
             insert_row.update({
                 "movie_token": token, "telegram_user_id": uid,
                 "percent": 0, "claimed_percent": 0, "duration": duration,
-                "opens": 1, "events": 0, "finished": False, "opened_at": now,
+                "opens": 1, "events": 0, "finished": False,
+                "started_at": now, "opened_at": now,
             })
             _movie_view_write(None, None, insert_row)
     except Exception as e:
@@ -580,67 +583,20 @@ def _movie_view_init(token: str, user, duration: int = 0) -> None:
             logging.warning(f"movie view init: {e}")
 
 
-def _movie_view_touch(token: str, user, percent: int, duration: int = 0) -> dict:
-    """O'quvchi bosgan foizni haqiqiy vaqt bilan solishtirib yozadi.
+def _movie_live_percent(row, movie_duration: int = 0) -> int:
+    """Ko'rish foizini ochilgan paytdan o'tgan vaqtga qarab hisoblaydi.
 
-    Natija: claimed (bosgan), allowed (vaqt bo'yicha mumkin), verified
-    (hisobga olingan), trusted (davomiylik ma'lummi), finished.
+    O'quvchi hech qanday tugma bosmaydi — film ochilgandan beri o'tgan vaqt
+    davomiylikka solishtiriladi. Davomiylik noma'lum bo'lsa eski (taxminiy)
+    qiymat qaytadi.
     """
-    claimed = max(0, min(100, int(percent or 0)))
-    duration = int(duration or 0)
-    result = {"claimed": claimed, "verified": 0, "allowed": 0,
-              "duration": duration, "trusted": duration > 0, "finished": False}
-    uid = int(getattr(user, "id", 0) or 0)
-    if not uid:
-        return result
-    now = datetime.now(timezone.utc).isoformat()
-    row = None
-    try:
-        rows = (supabase.table(MOVIE_VIEW_TABLE)
-                .select("id, percent, claimed_percent, started_at, opened_at, duration, events, finished")
-                .eq("movie_token", token).eq("telegram_user_id", uid)
-                .limit(1).execute().data)
-        row = rows[0] if rows else None
-    except Exception as e:
-        if not _movie_missing_table(e):
-            logging.warning(f"movie view read: {e}")
     row = row or {}
-    dur = int(row.get("duration") or 0) or duration
-    allowed = _movie_max_percent(row.get("started_at") or row.get("opened_at") or now, dur)
-    old_claim = int(row.get("claimed_percent") or row.get("percent") or 0)
-    new_claim = max(old_claim, claimed)
-    verified = min(new_claim, allowed) if dur > 0 else new_claim
-    verified = max(int(row.get("percent") or 0), verified)
-    finished = dur > 0 and verified >= 95
-    payload = {
-        "percent": verified, "claimed_percent": new_claim, "trusted": dur > 0,
-        "updated_at": now, "last_event_at": now, "finished": finished,
-        "events": int(row.get("events") or 0) + 1,
-    }
-    if dur > 0:
-        payload["duration"] = dur
-    if row.get("id"):
-        _movie_view_write(payload, row["id"])
-    else:
-        insert_row = dict(payload)
-        insert_row.update({
-            "movie_token": token, "telegram_user_id": uid,
-            "student_id": _movie_student_id(uid), "opens": 1,
-            "started_at": now, "opened_at": now,
-        })
-        _movie_view_write(None, None, insert_row)
-    result.update({"verified": verified, "allowed": allowed, "duration": dur,
-                   "trusted": dur > 0, "finished": finished})
-    return result
-
-
-def movie_progress_kb(token: str) -> InlineKeyboardMarkup:
-    def btn(pct: int, label: str):
-        return InlineKeyboardButton(text=label, callback_data=f"mv:{token}:{pct}")
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [btn(25, "▶️ 25%"), btn(50, "▶️ 50%")],
-        [btn(75, "▶️ 75%"), btn(100, "✅ Tugatdim")],
-    ])
+    dur = int(row.get("duration") or 0) or int(movie_duration or 0)
+    stored = int(row.get("percent") or 0)
+    if dur <= 0:
+        return stored
+    elapsed = _movie_max_percent(row.get("started_at") or row.get("opened_at"), dur)
+    return max(stored, elapsed)
 
 
 async def send_bot_movie(chat_id: int, token: str, user) -> None:
@@ -655,23 +611,22 @@ async def send_bot_movie(chat_id: int, token: str, user) -> None:
     caption = (f"🎬 <b>{title}</b>\n\n"
                "Kinoni tomosha qiling. Kontent himoyalangan — yuklab olish, "
                "forward va screenshot o'chirilgan.")
-    kb = movie_progress_kb(token)
     sent = False
     try:
         if str(row.get("file_type") or "video") == "document":
             await bot.send_document(chat_id, row["file_id"], caption=caption,
-                                    parse_mode="HTML", protect_content=True, reply_markup=kb)
+                                    parse_mode="HTML", protect_content=True)
         else:
             await bot.send_video(chat_id, row["file_id"], caption=caption,
                                  parse_mode="HTML", protect_content=True,
-                                 supports_streaming=True, reply_markup=kb)
+                                 supports_streaming=True)
         sent = True
     except Exception as e:
         logging.warning(f"send_bot_movie #{token}: {e}")
     if not sent:
         try:
             await bot.send_document(chat_id, row["file_id"], caption=caption,
-                                    parse_mode="HTML", protect_content=True, reply_markup=kb)
+                                    parse_mode="HTML", protect_content=True)
             sent = True
         except Exception as e:
             logging.warning(f"send_bot_movie fallback #{token}: {e}")
@@ -777,33 +732,6 @@ async def on_movie_title(message: types.Message, state: FSMContext):
     await _movie_finish(message, state, title)
 
 
-@dp.callback_query(F.data.startswith("mv:"))
-async def on_movie_progress(call: types.CallbackQuery):
-    parts = str(call.data or "").split(":")
-    if len(parts) != 3:
-        await call.answer()
-        return
-    token, raw = parts[1], parts[2]
-    try:
-        pct = max(0, min(100, int(raw)))
-    except ValueError:
-        await call.answer()
-        return
-    movie = _movie_row_by_token(token) or {}
-    res = _movie_view_touch(token, call.from_user, pct, int(movie.get("duration") or 0))
-    if not res.get("trusted"):
-        await call.answer(
-            f"✓ {pct}% saqlandi (taxminiy — film davomiyligi noma'lum)",
-            show_alert=False)
-    elif res.get("verified", 0) >= pct:
-        await call.answer(f"✓ {pct}% tasdiqlandi", show_alert=False)
-    else:
-        await call.answer(
-            f"⏳ Hali {pct}% ko'rilmadi — film vaqti bo'yicha {res.get('allowed', 0)}% o'tdi.\n"
-            "Tomosha qilib, keyinroq bosing.",
-            show_alert=True)
-
-
 @dp.message(F.text == ADMIN_MENU["moviestats"])
 async def btn_admin_movie_stats(message: types.Message, state: FSMContext):
     if await _deny_non_admin(message):
@@ -870,22 +798,22 @@ async def on_movie_stats(call: types.CallbackQuery):
                 names[int(s.get("telegram_chat_id") or 0)] = s.get("name") or ""
         except Exception:
             names = {}
+    progress = []
+    for v in views:
+        dur = int(v.get("duration") or 0) or movie_duration
+        progress.append((_movie_live_percent(v, movie_duration), dur))
     total = len(views)
-    done = sum(1 for v in views
-               if v.get("finished") or int(v.get("percent") or 0) >= 95)
-    avg = round(sum(int(v.get("percent") or 0) for v in views) / total) if total else 0
+    done = sum(1 for pct, dur in progress if dur > 0 and pct >= 95)
+    avg = round(sum(pct for pct, _ in progress) / total) if total else 0
     lines = []
     if not views:
         lines.append("Hali hech kim ochmagan.")
-    for v in views:
+    for v, (pct, dur) in zip(views, progress):
         uid = int(v.get("telegram_user_id") or 0)
-        pct = int(v.get("percent") or 0)
-        claim = int(v.get("claimed_percent") or pct)
-        dur = int(v.get("duration") or 0) or movie_duration
         filled = max(0, min(5, round(pct / 20)))
         bar = "█" * filled + "░" * (5 - filled)
         name = names.get(uid) or f"ID {uid}"
-        when = str(v.get("updated_at") or "")[:16].replace("T", " ")
+        when = str(v.get("started_at") or v.get("updated_at") or "")[:16].replace("T", " ")
         line = f"{bar} <b>{pct}%</b> — {html.escape(str(name))} · {when}"
         extra = []
         if dur > 0:
@@ -895,9 +823,7 @@ async def on_movie_stats(call: types.CallbackQuery):
         opens = int(v.get("opens") or 0)
         if opens > 1:
             extra.append(f"{opens} marta ochgan")
-        if claim > pct:
-            extra.append(f"bosgan: {claim}%")
-        if v.get("finished") or pct >= 95:
+        if dur > 0 and pct >= 95:
             extra.append("✅ tugatgan")
         lines.append(line + "\n    <i>" + " · ".join(extra) + "</i>")
     text = (f"📊 <b>{html.escape(str(row.get('title') or 'Film'))}</b>\n"

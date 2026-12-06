@@ -17,7 +17,8 @@
     resources: 'et_library_resources',
     movies: 'et_library_movies',
     cues: 'et_library_cues',
-    watch: 'et_library_watch'
+    watch: 'et_library_watch',
+    notified: 'et_library_notified'
   };
   var WATCH_NOTIFY_EVERY_SEC = 300;      /* har 5 daqiqa uzluksiz ko'rish */
   var SUBS_POLL_MS = 4000;
@@ -464,22 +465,53 @@
     var link = libAppLink();
     return link ? '<a href="' + esc(link) + '">' + esc(label) + '</a>' : '<b>' + esc(label) + '</b>';
   }
+  /* Bitta film/manba bitta guruhga faqat bir marta xabar qilinadi: tahrirlashda
+     eski guruhlarga xabar qayta ketmaydi, faqat yangi guruh o'quvchilari oladi. */
+  function libNotifyKey(kind, row) {
+    var id = row && row.dbId != null ? 'd' + row.dbId : 'k' + shareKeyOf(row);
+    return kind + '|' + id + '|' + String((row && row.groupId) || '');
+  }
+  function libNotifiedLoad() {
+    try {
+      var raw = localStorage.getItem(KEYS.notified);
+      var obj = raw ? JSON.parse(raw) : {};
+      return obj && typeof obj === 'object' ? obj : {};
+    } catch (e) { return {}; }
+  }
+  function libNotifiedHas(key) {
+    return !!libNotifiedLoad()[key];
+  }
+  function libNotifiedMark(key) {
+    try {
+      var obj = libNotifiedLoad();
+      obj[key] = new Date().toISOString();
+      localStorage.setItem(KEYS.notified, JSON.stringify(obj));
+    } catch (e) { /* xabar yuborilgan bo'lsa ham davom etamiz */ }
+  }
   async function notifyResourceAdded(row, count, total) {
+    var nkey = libNotifyKey('r', row);
+    if (libNotifiedHas(nkey)) return 0;
     var gname = groupName(row.groupId);
     var text = '📚 <b>YANGI FOYDALI MANBA!</b>\n\n' +
       '📁 <b>' + esc(row.title) + '</b>\n' +
       '👥 Guruh: <b>' + esc(gname || '—') + '</b>\n' +
       '📎 Fayllar: <b>' + esc(String(count)) + ' ta</b>\n\n' +
       "Ilovadagi <b>Foydali manbalar</b> bo'limidan ochib yuklab oling. " + linkHTML('Ilovani ochish');
-    return notifyGroupStudents(row.groupId, text);
+    var rsent = await notifyGroupStudents(row.groupId, text);
+    if (rsent) libNotifiedMark(nkey);
+    return rsent;
   }
   async function notifyMovieAdded(row) {
+    var mkey = libNotifyKey('m', row);
+    if (libNotifiedHas(mkey)) return 0;
     var gname = groupName(row.groupId);
     var text = '🎬 <b>YANGI FILM QO\'SHILDI!</b>\n\n' +
       '🎞 <b>' + esc(row.title) + '</b>\n' +
       '👥 Guruh: <b>' + esc(gname || '—') + '</b>\n\n' +
       "Ilovadagi <b>Filmlar</b> bo'limidan tomosha qiling. " + linkHTML('Ilovani ochish');
-    return notifyGroupStudents(row.groupId, text);
+    var msent = await notifyGroupStudents(row.groupId, text);
+    if (msent) libNotifiedMark(mkey);
+    return msent;
   }
   async function notifyWatch(movie, st, streakSec, totalSec) {
     if (!CloudSync || !CloudSync.ready() || !st) return false;
@@ -585,23 +617,20 @@
     var tgBadge = movieIsTelegram(m)
       ? '<span class="pill">' + libIco('play', 12) + ' ' + esc(t('Bot')) + '</span>'
       : '';
-    return '<div class="card lib-card' + (movieIsTelegram(m) ? ' lib-tg-card' : '') + '">\n' +
-      moviePosterHTML(m, true) +
-      '  <div class="row between lib-card-head">\n' +
-      '    <div class="col">\n' +
-      '      <strong>' + esc(share.title) + '</strong>\n' +
-      '    </div>\n' +
-      '    <div class="lib-card-actions">\n' +
-      '      <button type="button" class="btn btn-xs ghost" data-lib-act="edit-movie" data-id="' + esc(m.id) + '" aria-label="' + esc(t('Tahrirlash')) + '">' + libIco('edit', 14) + '</button>\n' +
-      '      <button type="button" class="btn btn-xs danger" data-lib-act="del-movie" data-id="' + esc(m.id) + '" aria-label="' + esc(t("O'chirish")) + '">' + libIco('trash', 14) + '</button>\n' +
+    return '<div class="card lib-card lib-movie-card">\n' +
+      '  <div class="lib-movie-main">\n' +
+      '    <div class="lib-movie-thumb">' + moviePosterHTML(m) + '</div>\n' +
+      '    <div class="lib-movie-info">\n' +
+      '      <strong class="lib-movie-name">' + esc(share.title) + '</strong>\n' +
+      '      <div class="muted small">' + fmtDMY(String(share.createdAt || '').slice(0, 10)) + '</div>\n' +
+      '      <div class="lib-movie-pills">' + tgBadge + linkBadge + dlBadge + subBadge + '</div>\n' +
       '    </div>\n' +
       '  </div>\n' +
-
-      '  <div class="row between lib-movie-meta">\n' +
-      '    <span class="muted small">' + fmtDMY(String(share.createdAt || '').slice(0, 10)) + '</span>\n' +
-      '    <span class="row" style="gap:6px">' + tgBadge + linkBadge + dlBadge + subBadge + '</span>\n' +
+      '  <div class="lib-movie-actions">\n' +
+      '    <button type="button" class="btn btn-sm btn-primary" data-lib-act="movie-open" data-id="' + esc(m.id) + '">' + libIco('play', 15) + ' ' + t('Ko\'rish') + '</button>\n' +
+      '    <button type="button" class="btn btn-xs ghost" data-lib-act="edit-movie" data-id="' + esc(m.id) + '" aria-label="' + esc(t('Tahrirlash')) + '">' + libIco('edit', 14) + '</button>\n' +
+      '    <button type="button" class="btn btn-xs danger" data-lib-act="del-movie" data-id="' + esc(m.id) + '" aria-label="' + esc(t("O'chirish")) + '">' + libIco('trash', 14) + '</button>\n' +
       '  </div>\n' +
-      '  <button type="button" class="btn btn-ghost btn-sm btn-block" data-lib-act="movie-open" data-id="' + esc(m.id) + '">' + libIco('play', 15) + ' ' + t('Ko\'rish') + '</button>\n' +
       '</div>';
   }
 
@@ -621,16 +650,15 @@
   function openResourceModal() {
     if (!isTeacher()) { toast("Ruxsat yo'q", 'error'); return; }
     var groups = tutoringGroups();
-    if (!groups.length) { toast("Repititorlik guruhi topilmadi", 'error'); return; }
     openModal(
       '<div class="modal-head">\n' +
       '  <h3>' + libIco('folder', 17) + ' ' + t("Foydali manba qo'shish") + '</h3>\n' +
       '  <button type="button" class="icon-btn" data-act="close-modal" aria-label="' + esc(t('Yopish')) + '">✕</button>\n' +
       '</div>\n' +
-      '<label class="field-label" for="lib-res-group">' + t('Guruh') + '</label>\n' +
+      '<label class="field-label" for="lib-res-group">' + t('Guruh (ixtiyoriy)') + '</label>\n' +
       '<select class="input" id="lib-res-group">' + groups.map(function (g) {
         return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>';
-      }).join('') + '</select>\n' +
+      }).join('') + '<option value="">' + t('Guruh tanlanmagan') + '</option></select>\n' +
       '<label class="field-label" for="lib-res-title" style="margin-top:8px">' + t('Nomi') + '</label>\n' +
       '<input class="input" id="lib-res-title" type="text" placeholder="' + esc(t('Masalan: Grammar qo\'llanma')) + '" />\n' +
       '<label class="field-label" style="margin-top:8px">' + t('Fayllar') + '</label>\n' +
@@ -667,11 +695,10 @@
     var tInp = $('#lib-res-title');
     var fInp = $('#lib-res-files');
     var gid = gsel ? gsel.value : '';
-    var g = groupById(gid);
+    var g = gid ? groupById(gid) : null;
     var gdb = g && g.dbId != null ? g.dbId : null;
     var files = fInp && fInp.files ? Array.prototype.slice.call(fInp.files) : [];
     var title = String((tInp && tInp.value) || '').trim();
-    if (!g || gdb == null) { libShowError("Guruhni tanlang"); return; }
     if (!files.length) { libShowError("Kamida bitta fayl tanlang"); return; }
     if (!title) title = files[0].name || 'Manba';
     var c = libClient();
@@ -684,7 +711,7 @@
     try {
       for (var i = 0; i < files.length; i++) {
         if (hint) hint.textContent = t('Yuklanmoqda') + ' ' + (i + 1) + '/' + files.length + '…';
-        var up = await uploadFileToR2(files[i], 'library/' + gdb + '/resources');
+        var up = await uploadFileToR2(files[i], 'library/' + (gdb == null ? 'guruhsiz' : gdb) + '/resources');
         uploaded.push({ url: up.url, type: libFileKind(files[i]), name: files[i].name || up.name || '', size: Number(files[i].size) || 0 });
       }
       var mode = await libStoreMode(c);
@@ -727,17 +754,16 @@
   function openMovieModal() {
     if (!isTeacher()) { toast("Ruxsat yo'q", 'error'); return; }
     var groups = tutoringGroups();
-    if (!groups.length) { toast("Repititorlik guruhi topilmadi", 'error'); return; }
     openModal(
       '<div class="modal-head">\n' +
       '  <h3>' + libIco('film', 17) + ' ' + t("Film qo'shish") + '</h3>\n' +
       '  <button type="button" class="icon-btn" data-act="close-modal" aria-label="' + esc(t('Yopish')) + '">✕</button>\n' +
       '</div>\n' +
-      '<label class="field-label" for="lib-movie-group">' + t('Guruh') + '</label>\n' +
+      '<label class="field-label" for="lib-movie-group">' + t('Guruh (ixtiyoriy)') + '</label>\n' +
       '<select class="input" id="lib-movie-group">' + groups.map(function (g) {
         return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>';
-      }).join('') + '</select>\n' +
-      '<label class="field-label" for="lib-movie-title" style="margin-top:8px">' + t('Film nomi') + '</label>\n' +
+      }).join('') + '<option value="">' + t('Guruh tanlanmagan') + '</option></select>\n' +
+      '<label class="field-label" for="lib-movie-title" style="margin-top:8px">' + t('Film nomi (ixtiyoriy)') + '</label>\n' +
       '<input class="input" id="lib-movie-title" type="text" placeholder="' + esc(t('Masalan: The Pursuit of Happyness')) + '" />\n' +
       '<label class="field-label" style="margin-top:8px">' + t('Video manbasi') + '</label>\n' +
       '<div class="lib-src-tabs" role="tablist">\n' +
@@ -804,7 +830,7 @@
     var vInp = $('#lib-movie-file');
     var sInp = $('#lib-movie-subs');
     var gid = gsel ? gsel.value : '';
-    var g = groupById(gid);
+    var g = gid ? groupById(gid) : null;
     var gdb = g && g.dbId != null ? g.dbId : null;
     var video = vInp && vInp.files ? vInp.files[0] : null;
     var subFile = sInp && sInp.files ? sInp.files[0] : null;
@@ -815,10 +841,9 @@
     var linkUrl = String((linkInp && linkInp.value) || '').trim();
     var pInp = $('#lib-movie-poster');
     var posterFile = pInp && pInp.files ? pInp.files[0] : null;
-    if (!g || gdb == null) { libShowError("Guruhni tanlang"); return; }
     if (linkMode) {
       if (!/^https?:\/\/\S+$/i.test(linkUrl)) { libShowError("To'g'ri havola kiriting (https://...)"); return; }
-      if (!title) { libShowError("Film nomini kiriting"); return; }
+      if (!title) title = 'Film';
       /* Bot havolasida start=m_<token> bo'lmasa o'quvchi kinoni ocholmaydi —
          saqlashdan oldin ogohlantiramiz (baribir saqlash mumkin). */
       if (!force && isTgHost(linkUrl) && !movieIsTelegram({ videoUrl: linkUrl })) {
@@ -856,7 +881,7 @@
         if (hint) hint.textContent = t('Video yuklanmoqda…');
         /* Film faqat Cloudflare R2'ga yuklanadi (Supabase Storage'ga emas).
            Katta fayl bo'laklarga bo'linib yuboriladi (3 GB gacha). */
-        videoUp = await uploadFileToR2Big(video, 'library/' + gdb + '/movies', function (f) {
+        videoUp = await uploadFileToR2Big(video, 'library/' + (gdb == null ? 'guruhsiz' : gdb) + '/movies', function (f) {
           if (hint) hint.textContent = t('Video yuklanmoqda…') + ' ' + Math.round(f * 100) + '%';
         });
       }
@@ -866,7 +891,7 @@
       var posterUrl = '';
       if (posterFile) {
         try {
-          var pUp = await uploadFileToR2(posterFile, 'library/' + gdb + '/posters');
+          var pUp = await uploadFileToR2(posterFile, 'library/' + (gdb == null ? 'guruhsiz' : gdb) + '/posters');
           posterUrl = String((pUp && pUp.url) || '');
         } catch (ePoster) { posterUrl = ''; }
       }
@@ -942,7 +967,6 @@
     if (!row) return;
     var cur = shareGroupIds(shareRows(kind, row));
     var groups = tutoringGroups();
-    if (!groups.length) { toast("Repititorlik guruhi topilmadi", 'error'); return; }
     openModal(
       '<div class="modal-head">\n' +
       '  <h3>' + libIco('edit', 17) + ' ' + t('Tahrirlash') + '</h3>\n' +
@@ -975,6 +999,7 @@
           '<span class="lib-group-opt-name">' + esc(g.name) + '</span>' +
           '<span class="muted small">' + groupStudents(g.id).length + ' ' + t("o'quvchi") + '</span></label>';
       }).join('') + '</div>\n' +
+      '<p class="muted small">' + t("Guruh tanlanmasa ham ma'lumot saqlanadi — guruhni keyin ham biriktirish mumkin") + '</p>\n' +
       '<div class="field-error" id="lib-groups-error"></div>\n' +
       '<div class="modal-actions">\n' +
       '  <button type="button" class="btn btn-ghost" data-act="close-modal">' + t('Bekor qilish') + '</button>\n' +
@@ -1149,7 +1174,6 @@
         if (box.checked) checked.push(box.value);
       });
     }
-    if (!checked.length) { libShowError("Kamida bitta guruhni tanlang"); return; }
     var cur = shareGroupIds(shareRows(kind, row)).slice().sort().join(',');
     var next = checked.slice().sort().join(',');
     var btn = $('[data-lib-act="save-edit"]');
@@ -1299,6 +1323,34 @@
     return null;
   }
 
+  /* Guruhsiz saqlash: bitta nusxa qoladi, group_id null bo'ladi */
+  async function clearShareGroups(c, mode, kind, rows) {
+    var keep = rows[0];
+    for (var i = 1; i < rows.length; i++) {
+      await deleteRowOnly(c, kind, rows[i]);
+      removeLocalRow(kind, rows[i].id);
+    }
+    if (!keep || keep.dbId == null) return;
+    if (mode === 'kv') {
+      var key = (kind === 'movie' ? KV.mov : KV.res) + keep.dbId;
+      var raw = (await libKvGet(c, key)) || {};
+      raw.group_id = null;
+      await libKvPut(c, key, raw);
+    } else {
+      var res = await c.from(kind === 'movie' ? 'library_movies' : 'library_resources')
+        .update({ group_id: null }).eq('id', keep.dbId);
+      if (res && res.error) throw res.error;
+    }
+    var list = kind === 'movie' ? moviesAll() : resourcesAll();
+    writeList(kind === 'movie' ? KEYS.movies : KEYS.resources, list.map(function (x) {
+      if (String(x.id) !== String(keep.id)) return x;
+      var nx = {};
+      for (var k in x) nx[k] = x[k];
+      nx.groupId = '';
+      return nx;
+    }));
+  }
+
   /* Guruhlarni saqlash: yangi guruhlarga nusxa yoziladi va xabar yuboriladi,
      olib tashlangan guruhlarning nusxalari o'chiriladi. */
   async function saveGroups(kind, id, wanted) {
@@ -1310,7 +1362,25 @@
     var cur = shareGroupIds(rows);
     var allowed = tutoringGroups().map(function (g) { return String(g.id); });
     var next = allowed.filter(function (gid) { return (wanted || []).map(String).indexOf(gid) >= 0; });
-    if (!next.length) { libShowError("Kamida bitta guruhni tanlang"); return; }
+    if (!next.length) {
+      /* Hech qanday guruh tanlanmasa — ma'lumot o'chmaydi, guruhsiz saqlanadi */
+      if (!cur.length) { closeModal(); return; }
+      var c0 = libClient();
+      if (!c0) { libShowError("Baza bilan aloqa yo'q"); return; }
+      var b0 = $('[data-lib-act="save-groups"]');
+      if (b0) b0.disabled = true;
+      try {
+        var mode0 = await libStoreMode(c0);
+        await clearShareGroups(c0, mode0, kind, rows);
+        closeModal();
+        render();
+        toast("Guruhsiz saqlandi ✓");
+      } catch (e) {
+        if (b0) b0.disabled = false;
+        libShowError("Saqlab bo'lmadi: " + libErrText(e));
+      }
+      return;
+    }
     var add = next.filter(function (gid) { return cur.indexOf(gid) < 0; });
     var remove = cur.filter(function (gid) { return next.indexOf(gid) < 0; });
     if (!add.length && !remove.length) { closeModal(); return; }
@@ -1524,9 +1594,9 @@
     return list.map(function (m) {
       if (movieIsTelegram(m)) {
         return '<div class="card lib-card lib-tg-card">\n' +
-          moviePosterHTML(m) +
           '  <div class="lib-tg-title">' + esc(m.title) + '</div>\n' +
-          '  <button type="button" class="btn btn-primary btn-block" data-lib-act="movie-tg" data-id="' + esc(m.id) + '">' + libIco('play', 16) + ' ' + t('Kinoni tomosha qilish') + '</button>\n' +
+          moviePosterHTML(m) +
+          '  <button type="button" class="btn btn-primary btn-block lib-btn-green" data-lib-act="movie-tg" data-id="' + esc(m.id) + '">' + libIco('play', 16) + ' ' + t('Kinoni tomosha qilish') + '</button>\n' +
           '</div>';
       }
       var w = watchFor(m.dbId, st.id);
@@ -1639,7 +1709,7 @@
       '  </div>\n' +
       '  <div class="lib-tg-player">\n' +
       moviePosterHTML(m) +
-      '    <button type="button" class="btn btn-primary btn-block" data-lib-act="movie-tg" data-id="' + esc(m.id) + '">' + libIco('play', 16) + ' ' + t('Kinoni tomosha qilish') + '</button>\n' +
+      '    <button type="button" class="btn btn-primary btn-block lib-btn-green" data-lib-act="movie-tg" data-id="' + esc(m.id) + '">' + libIco('play', 16) + ' ' + t('Kinoni tomosha qilish') + '</button>\n' +
       '    <p class="muted small">' + t("Film Telegram botda ochiladi — havola ko'rinmaydi.") + '</p>\n' +
       '  </div>\n' +
       '</div>';
@@ -2330,7 +2400,13 @@
       'Nomi': 'Title',
       'Fayllar': 'Files',
       'Guruh': 'Group',
+      'Guruh (ixtiyoriy)': 'Group (optional)',
+      'Guruh tanlanmagan': 'No group assigned',
+      "Guruh tanlanmasa ham ma'lumot saqlanadi — guruhni keyin ham biriktirish mumkin":
+        'The item is saved even without a group — you can assign a group later',
+      'Guruhsiz saqlandi ✓': 'Saved without a group ✓',
       'Film nomi': 'Movie title',
+      'Film nomi (ixtiyoriy)': 'Movie title (optional)',
       'Video fayl': 'Video file',
       'Video manbasi': 'Video source',
       'Fayl yuklash': 'Upload file',

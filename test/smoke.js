@@ -509,7 +509,8 @@ check(quickOrder.indexOf('resources') >= 0 && quickOrder.indexOf('movies') >= 0,
     'library: manba qo‘shish modali (guruh + fayl maydoni)');
   check(!!q('.lib-pick-btn[for="lib-res-files"]') && q('#lib-res-files').multiple === true,
     "library: manba modalida ko'rinadigan 'Fayllarni tanlash' tugmasi bor (yashirin input yolg'iz emas)");
-  const grpOpts = Array.from(q('#lib-res-group').options).map(o => o.textContent);
+  /* Guruh ixtiyoriy: bo'sh variant ham bor, lekin maktab guruhi ro'yxatda yo'q */
+  const grpOpts = Array.from(q('#lib-res-group').options).filter(o => o.value).map(o => o.textContent);
   check(grpOpts.length === 1 && grpOpts[0].includes('General English'),
     'library: faqat repititorlik guruhi tanlanadi (maktab guruhi ro‘yxatda yo‘q)');
 
@@ -872,7 +873,7 @@ check(qa('#screen .chip-class').length === 0 && !q('[data-lib-act="groups-resour
 /* --- Film: keyinchalik yangi guruhga qo'shish --- */
 forceNav('movies');
 const movRowsBeforeShare = cloudStub.db.library_movies.length;
-const movCardTitle = qa('.lib-card-head strong')[0].textContent.trim();
+const movCardTitle = qa('.lib-movie-name')[0].textContent.trim();
 click('[data-lib-act="edit-movie"]');
 check(qa('#lib-groups-form input[type="checkbox"]').length === 2 &&
       !!q('#lib-edit-title') && q('#lib-edit-title').value === movCardTitle,

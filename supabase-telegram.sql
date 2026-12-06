@@ -9,6 +9,11 @@
 alter table public.library_movies
   add column if not exists poster_url text not null default '';
 
+-- Guruh biriktirish ixtiyoriy: guruh tanlanmasa ham film/manba saqlanadi
+-- (group_id null bo'ladi, keyin tahrirlash orqali guruh qo'shiladi).
+alter table public.library_movies alter column group_id drop not null;
+alter table public.library_resources alter column group_id drop not null;
+
 -- Botdagi kinolar: har bir kino uchun qisqa token va Telegram file_id
 create table if not exists public.movie_telegram_files (
   id             bigint generated always as identity primary key,

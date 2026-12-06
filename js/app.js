@@ -4235,6 +4235,9 @@ const I18N_EN = {
   "Guruh nomini kiriting": "Enter the group name",
   "Ism familiyani kiriting": "Enter full name",
   "Guruhni tanlang": "Choose a group",
+  "Guruh (ixtiyoriy)": "Group (optional)",
+  "Guruh tanlanmagan": "No group assigned",
+  "Guruh tanlanmasa ham o'quvchi ma'lumoti saqlanadi — keyin tahrirlash orqali guruhga biriktirish mumkin.": "The student is saved even without a group — you can assign one later with Edit.",
   "Maktab sinfini tanlang": "Choose the school class",
   "Dars kunlarini tanlang": "Choose lesson days",
   "Dars vaqtlari (har kun uchun)": "Lesson times (per day)",
@@ -8093,11 +8096,12 @@ function openAddStudent() {
       ${APP_DATA.classes.map(c => `<option value="${c}">${c}</option>`).join('')}
     </select>
 
-    <label class="field-label" for="f-sgroup">Guruh</label>
+    <label class="field-label" for="f-sgroup">Guruh (ixtiyoriy)</label>
     <select class="input" id="f-sgroup">
-      <option value="">Guruhni tanlang</option>
+      <option value="">Guruh tanlanmagan</option>
       ${groups.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}
     </select>
+    <p class="muted small" style="margin-top:8px">Guruh tanlanmasa ham o'quvchi ma'lumoti saqlanadi — keyin tahrirlash orqali guruhga biriktirish mumkin.</p>
 
     <div class="field-label">Kirish ma'lumotlari</div>
     <label class="field-label" for="f-slogin">Login</label>
@@ -8264,8 +8268,7 @@ function saveStudent() {
 
   if (name.length < 3) { toast("Ism familiyani kiriting", 'error'); $('#f-sname').focus(); return; }
   if (!cls) { toast("Maktab sinfini tanlang", 'error'); return; }
-  if (!gid) { toast("Guruhni tanlang", 'error'); return; }
-  if (isSupport() && !scopedGroups().some(function (g) { return String(g.id) === String(gid); })) {
+  if (isSupport() && gid && !scopedGroups().some(function (g) { return String(g.id) === String(gid); })) {
     toast("Bu guruh sizga biriktirilmagan", 'error'); return;
   }
   if (!/^[a-z0-9_.]{3,20}$/.test(login)) { toast("Login 3–20 ta: harf, raqam, _ yoki .", 'error'); $('#f-slogin').focus(); return; }
@@ -8274,7 +8277,7 @@ function saveStudent() {
 
   const id = 's' + Date.now();
   const students = getStudents();
-  students.push({ id, login: login, fullName: name, schoolClass: cls, groupId: gid, speakingDebt: 0, paymentDebt: 0, feePeriod: '', audioSubmissions: [] });
+  students.push({ id, login: login, fullName: name, schoolClass: cls, groupId: gid || null, speakingDebt: 0, paymentDebt: 0, feePeriod: '', audioSubmissions: [] });
   store.set(K.students, students);
 
   accounts[login] = { login, password: hashPasswordSync(pass), role: 'student', studentId: id, name };
