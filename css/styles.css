@@ -3851,6 +3851,28 @@ html { scrollbar-gutter: stable; }
 .lib-pick-name { font-size: 12px; color: var(--muted, #64748b); overflow-wrap: anywhere; }
 .lib-pick-name.has-file { color: var(--accent, #4f46e5); font-weight: 700; }
 
+/* Film manbasi: «Fayl yuklash» / «Link qo'shish» tugmalari */
+.lib-src-tabs { display: flex; gap: 8px; margin: 2px 0 10px; }
+.lib-src-tab {
+  flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 10px 12px; border-radius: 12px; cursor: pointer;
+  border: 1.5px solid var(--border, #e2e8f0); background: var(--surface, #fff);
+  color: var(--text, #0f172a); font-size: 13.5px; font-weight: 800;
+  -webkit-tap-highlight-color: transparent;
+}
+.lib-src-tab.on {
+  border-color: var(--accent, #4f46e5); background: rgba(79, 70, 229, .1);
+  color: var(--accent, #4f46e5);
+}
+
+/* Tashqi havoladan ochilayotgan film (YouTube / Drive / Vimeo) */
+.lib-video-embed { position: relative; padding-top: 56.25%; background: #000; }
+.lib-video-embed iframe {
+  position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block;
+}
+.lib-player-wrap:fullscreen .lib-video-embed { padding-top: 0; flex: 1; }
+.lib-player-wrap:fullscreen .lib-video-embed iframe { position: static; height: 100%; }
+
 /* ==================== O'QUVCHI PANELI: NUSXALASH / SKRINSHOT HIMOYASI ====================
    data-copy-guard="student" ni js/app.js faqat o'quvchi sessiyasida o'rnatadi.
    O'qituvchi (va support) panelida bu blok umuman qo'llanmaydi. */

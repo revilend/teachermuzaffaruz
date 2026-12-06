@@ -519,6 +519,110 @@ async function uploadFileToR2Only(file, folderPath) {
   throw new Error("Cloudflare R2 yuklash xatosi: " + detail);
 }
 
+/* ==================== Katta film fayli — bo'laklab yuklash ====================
+   Cloudflare Worker bitta so'rovda ~100 MB qabul qiladi. Shuning uchun katta film
+   64 MB bo'laklarga bo'linib yuboriladi, worker ularni R2 multipart yuklash
+   (create → part → complete) orqali bitta faylga yig'adi.
+   Filmlar bo'limida ruxsat etilgan eng katta hajm: 3 GB. */
+const MOVIE_MAX_BYTES = 3 * 1024 * 1024 * 1024; /* 3 GB */
+const R2_DIRECT_BYTES = 90 * 1024 * 1024; /* 90 MB — bitta so'rovda (limit 100 MB) */
+const R2_PART_BYTES = 64 * 1024 * 1024; /* 64 MB — bo'lak hajmi */
+
+async function r2ReadJson(res) {
+  try { return await res.json(); } catch (e) { return null; }
+}
+
+/* Katta faylni R2'ga yuklaydi (kichigi oddiy bitta so'rov bilan ketadi).
+   onProgress(0..1) — yuklash foizi. Xato bo'lsa aniq matn bilan throw qiladi. */
+async function uploadFileToR2Big(file, folderPath, onProgress) {
+  if (!file) throw new Error('Fayl tanlanmagan');
+  const report = function (f) {
+    if (typeof onProgress === 'function') { try { onProgress(f); } catch (e) {} }
+  };
+  if (Number(file.size) > MOVIE_MAX_BYTES) {
+    throw new Error('Fayl hajmi 3 GB dan oshmasligi kerak');
+  }
+  if (Number(file.size) <= R2_DIRECT_BYTES) {
+    const one = await uploadFileToR2Only(file, folderPath);
+    report(1);
+    return one;
+  }
+
+  const safeName = String(file.name || 'file').replace(/[^a-zA-Z0-9._-]/g, '_') || 'file';
+  const dir = String(folderPath || 'uploads').replace(/^\/+|\/+$/g, '');
+  const path = dir + '/' + Date.now() + '_' + safeName;
+  const type = String(file.type || 'application/octet-stream');
+
+  let createRes = null;
+  try {
+    createRes = await fetch(R2_UPLOAD_URL + '/mpu/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: path, type: type })
+    });
+  } catch (e) {
+    throw new Error('Cloudflare R2' + "ga ulanib bo'lmadi (tarmoq workers.dev'ni bloklagan bo'lishi mumkin): " + ((e && e.message) || 'Failed to fetch'));
+  }
+  const createData = await r2ReadJson(createRes);
+  if (!createRes || !createRes.ok || !createData || !createData.ok || !createData.uploadId) {
+    const detail = (createData && (createData.error || createData.message)) || ('HTTP ' + ((createRes && createRes.status) || '?'));
+    if (createRes && createRes.status === 404) {
+      throw new Error("Serverda katta fayl rejimi yo'q — Cloudflare worker'ni yangilash kerak (cloudflare/worker.js)");
+    }
+    throw new Error('Katta fayl yuklashni boshlab bo\'lmadi: ' + detail);
+  }
+
+  const uploadId = String(createData.uploadId);
+  const total = Number(file.size) || 0;
+  const parts = [];
+  let start = 0;
+  let num = 1;
+  try {
+    while (start < total) {
+      const end = Math.min(start + R2_PART_BYTES, total);
+      const chunk = file.slice(start, end);
+      const res = await fetch(
+        R2_UPLOAD_URL + '/mpu/part?uploadId=' + encodeURIComponent(uploadId) +
+        '&key=' + encodeURIComponent(path) + '&part=' + num,
+        { method: 'PUT', body: chunk, headers: { 'Content-Type': 'application/octet-stream' } }
+      );
+      const data = await r2ReadJson(res);
+      if (!res || !res.ok || !data || !data.ok || !data.etag) {
+        const detail = (data && (data.error || data.message)) || ('HTTP ' + ((res && res.status) || '?'));
+        throw new Error('Bo\'lak ' + num + ' yuklanmadi: ' + detail);
+      }
+      parts.push({ partNumber: num, etag: String(data.etag) });
+      start = end;
+      num += 1;
+      report(total ? start / total : 1);
+    }
+
+    const doneRes = await fetch(R2_UPLOAD_URL + '/mpu/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: path, uploadId: uploadId, parts: parts, type: type })
+    });
+    const doneData = await r2ReadJson(doneRes);
+    const url = doneData && doneData.url ? String(doneData.url) : '';
+    if (!doneRes || !doneRes.ok || !doneData || !doneData.ok || !url) {
+      const detail = (doneData && (doneData.error || doneData.message)) || ('HTTP ' + ((doneRes && doneRes.status) || '?'));
+      throw new Error('Yuklashni yakunlab bo\'lmadi: ' + detail);
+    }
+    report(1);
+    return { url: url, path: path, bucket: 'r2', name: safeName };
+  } catch (e) {
+    /* Yarim qolgan bo'laklarni R2'da qoldirmaymiz */
+    try {
+      await fetch(R2_UPLOAD_URL + '/mpu/abort', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: path, uploadId: uploadId })
+      });
+    } catch (err) { /* tozalash ixtiyoriy */ }
+    throw e;
+  }
+}
+
 /* R2'dagi faylni o'chiradi. Har qanday xato yutiladi — fayl o'chmasa ham
    asosiy amal (vazifa/topshiriq/chek o'chirish) davom etadi. */
 async function deleteFileFromR2(fileUrl) {

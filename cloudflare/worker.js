@@ -117,6 +117,16 @@ function maxBytes(env) {
   return safe * 1024 * 1024;
 }
 
+/* /stream havolasi uchun yengil imzo (sayt kodidagi libStreamSig bilan bir xil) */
+function streamSig(target) {
+  const s = "tmz" + String(target);
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) {
+    h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  }
+  return h.toString(36);
+}
+
 function fmtMb(bytes) {
   return Math.round((Number(bytes) / (1024 * 1024)) * 10) / 10;
 }
@@ -310,6 +320,48 @@ export default {
       }
     }
 
+    /* ---------------- GET: tashqi video oqimi (manba yashirin) ----------------
+       Saytda film tashqi havoladan ochilganda havola to'g'ridan-to'g'ri
+       ko'rsatilmaydi: oqim shu worker orqali (Range bilan) uzatiladi.
+       Sig — havolani tasodifiy skanerlashdan saqlaydigan yengil tekshiruv. */
+    if (url.pathname === "/stream") {
+      const target = String(url.searchParams.get("u") || "");
+      const sig = String(url.searchParams.get("sig") || "");
+      if (!/^https?:\/\//i.test(target)) {
+        return new Response("Bad url", { status: 400, headers: corsHeaders });
+      }
+      if (sig !== streamSig(target)) {
+        return new Response("Forbidden", { status: 403, headers: corsHeaders });
+      }
+      const fwd = { "User-Agent": request.headers.get("user-agent") || "Mozilla/5.0" };
+      const range = request.headers.get("range");
+      if (range) fwd["Range"] = range;
+      let upstream = null;
+      try {
+        upstream = await fetch(target, { headers: fwd, redirect: "follow" });
+      } catch (err) {
+        return new Response("Upstream error", { status: 502, headers: corsHeaders });
+      }
+      const out = new Headers(corsHeaders);
+      [
+        "content-type",
+        "content-length",
+        "content-range",
+        "accept-ranges",
+        "etag",
+        "last-modified",
+      ].forEach(function (h) {
+        const v = upstream.headers.get(h);
+        if (v) out.set(h, v);
+      });
+      out.set("Cache-Control", "private, max-age=0");
+      if (!out.get("content-type")) out.set("content-type", "video/mp4");
+      return new Response(request.method === "HEAD" ? null : upstream.body, {
+        status: upstream.status,
+        headers: out,
+      });
+    }
+
     /* ---------------- DELETE: bitta fayl yoki prefix ---------------- */
     if (request.method === "DELETE") {
       try {
@@ -361,6 +413,99 @@ export default {
           { ok: false, error: (err && err.message) || "Delete error" },
           500
         );
+      }
+    }
+
+    /* ---------------- POST/PUT: katta fayl (multipart) ----------------
+       Brauzer katta filmni 64 MB bo'laklarda yuboradi, R2 ularni bitta
+       obyektga yig'adi. Har bir so'rov Google/Cloudflare upload limitidan past. */
+    if ((request.method === "POST" || request.method === "PUT") && url.pathname.indexOf("/mpu/") === 0) {
+      try {
+        if (url.pathname === "/mpu/create") {
+          const body = await request.json().catch(() => null);
+          const key = cleanPath((body && body.path) || "");
+          if (!key) return jsonResp({ ok: false, error: "Invalid path" }, 400);
+          const fileType = guessType(key, (body && body.type) || "");
+          const mpu = await bucket.createMultipartUpload(key, {
+            httpMetadata: {
+              contentType: fileType,
+              cacheControl: "public, max-age=31536000, immutable",
+            },
+          });
+          return jsonResp(
+            { ok: true, key: key, uploadId: mpu.uploadId, partSizeMB: Math.round(maxBytes(env) / (1024 * 1024)) },
+            200
+          );
+        }
+
+        if (url.pathname === "/mpu/part") {
+          const uploadId = String(url.searchParams.get("uploadId") || "");
+          const key = cleanPath(url.searchParams.get("key") || "");
+          const partNumber = Number(url.searchParams.get("part") || 0);
+          if (!uploadId || !key || !(partNumber >= 1 && partNumber <= 10000)) {
+            return jsonResp({ ok: false, error: "Invalid part request" }, 400);
+          }
+          const max = maxBytes(env);
+          const declared = Number(request.headers.get("content-length") || 0);
+          if (declared && declared > max) {
+            return jsonResp(
+              { ok: false, error: "Bo'lak juda katta: " + fmtMb(declared) + " MB (limit " + fmtMb(max) + " MB)" },
+              413
+            );
+          }
+          const data = await request.arrayBuffer();
+          if (!data || data.byteLength === 0) {
+            return jsonResp({ ok: false, error: "Bo'lak bo'sh" }, 400);
+          }
+          if (data.byteLength > max) {
+            return jsonResp(
+              { ok: false, error: "Bo'lak juda katta: " + fmtMb(data.byteLength) + " MB (limit " + fmtMb(max) + " MB)" },
+              413
+            );
+          }
+          const mpu = bucket.resumeMultipartUpload(key, uploadId);
+          const part = await mpu.uploadPart(partNumber, data);
+          return jsonResp({ ok: true, key: key, partNumber: partNumber, etag: part.etag }, 200);
+        }
+
+        if (url.pathname === "/mpu/complete") {
+          const body = await request.json().catch(() => null);
+          const key = cleanPath((body && body.path) || "");
+          const uploadId = String((body && body.uploadId) || "");
+          const parts = Array.isArray(body && body.parts) ? body.parts : [];
+          if (!key || !uploadId || !parts.length) {
+            return jsonResp({ ok: false, error: "Invalid complete request" }, 400);
+          }
+          const mpu = bucket.resumeMultipartUpload(key, uploadId);
+          const obj = await mpu.complete(
+            parts.map(function (p) {
+              return { partNumber: Number(p.partNumber), etag: String(p.etag) };
+            })
+          );
+          return jsonResp(
+            {
+              ok: true,
+              url: publicUrl(env, key),
+              key: key,
+              size: obj && obj.size ? obj.size : null,
+              contentType: (obj && obj.httpMetadata && obj.httpMetadata.contentType) || guessType(key, ""),
+            },
+            200
+          );
+        }
+
+        if (url.pathname === "/mpu/abort") {
+          const body = await request.json().catch(() => null);
+          const key = cleanPath((body && body.path) || "");
+          const uploadId = String((body && body.uploadId) || "");
+          if (!key || !uploadId) return jsonResp({ ok: false, error: "Invalid abort request" }, 400);
+          await bucket.resumeMultipartUpload(key, uploadId).abort();
+          return jsonResp({ ok: true, aborted: key }, 200);
+        }
+
+        return jsonResp({ ok: false, error: "Not found" }, 404);
+      } catch (err) {
+        return jsonResp({ ok: false, error: (err && err.message) || "Multipart error" }, 500);
       }
     }
 
