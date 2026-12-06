@@ -567,7 +567,7 @@
       return String(b.createdAt).localeCompare(String(a.createdAt));
     });
     return backRowHTML('home') + '\n' +
-      '<div class="screen-head">\n' +
+      '<div class="screen-head lib-movie-head">\n' +
       '  <div>\n' +
       '    <h2 class="screen-title">' + libIco('film', 17) + ' ' + t('Filmlar') + '</h2>\n' +
       '    <div class="muted small">' + t("O'quvchilar uchun video filmlar") + '</div>\n' +
