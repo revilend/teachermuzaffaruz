@@ -797,7 +797,7 @@
     });
   }
 
-  async function saveMovie() {
+  async function saveMovie(force) {
     if (!isTeacher()) { toast("Ruxsat yo'q", 'error'); return; }
     var gsel = $('#lib-movie-group');
     var tInp = $('#lib-movie-title');
@@ -819,6 +819,14 @@
     if (linkMode) {
       if (!/^https?:\/\/\S+$/i.test(linkUrl)) { libShowError("To'g'ri havola kiriting (https://...)"); return; }
       if (!title) { libShowError("Film nomini kiriting"); return; }
+      /* Bot havolasida start=m_<token> bo'lmasa o'quvchi kinoni ocholmaydi —
+         saqlashdan oldin ogohlantiramiz (baribir saqlash mumkin). */
+      if (!force && isTgHost(linkUrl) && !movieIsTelegram({ videoUrl: linkUrl })) {
+        libShowError("⚠️ Bu havolada start=m_... qismi yo'q — o'quvchi kinoni botda ocholmaydi.");
+        toastAction("⚠️ Telegram havolasi noto'g'ri: start=m_... qismi yo'q. Baribir saqlansinmi?",
+          t('Baribir saqlash'), function () { saveMovie(true); });
+        return;
+      }
     } else {
       if (!video) { libShowError("Video faylni tanlang"); return; }
       if (!/^video\//i.test(String(video.type || '')) && !/\.(mp4|mkv|mov|avi|webm|m4v|3gp|wmv)$/i.test(video.name || '')) {
@@ -1561,6 +1569,11 @@
   function movieIsTelegram(m) {
     var u = String((m && m.videoUrl) || '');
     return /^https?:\/\/(?:www\.)?(?:t|telegram)\.me\/[^?\s]+\?[^#\s]*\bstart=m_[A-Za-z0-9_-]+/i.test(u);
+  }
+
+  /* Havola Telegram'ga (t.me / telegram.me) tegishlimi */
+  function isTgHost(u) {
+    return /^https?:\/\/(?:www\.)?(?:t|telegram)\.me(?:\/|$)/i.test(String(u || '').trim());
   }
 
   function movieTgLink(m) {
@@ -2341,6 +2354,7 @@
       "Film Telegram botda ochiladi — havola ko'rinmaydi.":
         'The movie opens in the Telegram bot — the link is hidden.',
       'Havola topilmadi': 'Link not found',
+      'Baribir saqlash': 'Save anyway',
       "To'g'ri havola kiriting (https://...)": 'Enter a valid link (https://...)',
       'Film nomini kiriting': 'Enter the movie title',
       'Fayl hajmi 3 GB dan oshmasligi kerak': 'File size must not exceed 3 GB',

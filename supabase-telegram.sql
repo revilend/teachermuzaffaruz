@@ -25,17 +25,39 @@ create table if not exists public.movie_telegram_files (
 create index if not exists movie_telegram_files_created_idx
   on public.movie_telegram_files (created_at desc);
 
--- Kim qancha ko'rgani (o'quvchi botdagi foiz tugmalarini bosadi)
+-- Kim qancha ko'rgani. Foiz faqat tugmaga tayanmaydi: bot film ochilgan
+-- vaqtdan boshlab o'tgan vaqtni film davomiyligiga solishtiradi, ya'ni
+-- o'quvchi tugmani bosib foizni sun'iy ko'tara olmaydi.
 create table if not exists public.movie_telegram_views (
   id               bigint generated always as identity primary key,
   movie_token      text not null,
   telegram_user_id bigint not null,
   student_id       bigint,
-  percent          integer not null default 0,
+  percent          integer not null default 0,   -- haqiqiy (vaqt bilan tekshirilgan) foiz
+  claimed_percent  integer not null default 0,   -- o'quvchi bosgan foiz
+  duration         integer not null default 0,   -- film davomiyligi (sekund)
+  opens            integer not null default 0,   -- necha marta ochilgan
+  events           integer not null default 0,   -- nechta progress tugmasi bosilgan
+  trusted          boolean not null default false,
+  finished         boolean not null default false,
+  started_at       timestamptz,
+  last_event_at    timestamptz,
   opened_at        timestamptz not null default now(),
   updated_at       timestamptz not null default now(),
   unique (movie_token, telegram_user_id)
 );
+
+-- Eski jadval bo'lsa — yangi ustunlarni qo'shamiz
+alter table public.movie_telegram_views
+  add column if not exists claimed_percent integer not null default 0,
+  add column if not exists duration        integer not null default 0,
+  add column if not exists opens           integer not null default 0,
+  add column if not exists events          integer not null default 0,
+  add column if not exists trusted         boolean not null default false,
+  add column if not exists finished        boolean not null default false,
+  add column if not exists started_at      timestamptz,
+  add column if not exists last_event_at   timestamptz;
+
 create index if not exists movie_telegram_views_token_idx
   on public.movie_telegram_views (movie_token, updated_at desc);
 
