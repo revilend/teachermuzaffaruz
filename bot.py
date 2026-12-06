@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import smtplib
 import ssl
 import time
@@ -16,7 +17,7 @@ from aiohttp import web
 from aiogram import Bot, Dispatcher, types, F
 from aiogram.fsm.context import FSMContext
 from aiogram.filters import Command, CommandStart
-from aiogram.filters.state import StateFilter
+from aiogram.filters.state import State, StateFilter, StatesGroup
 from aiogram.types import (
     InlineKeyboardMarkup, 
     InlineKeyboardButton, 
@@ -91,6 +92,8 @@ ADMIN_MENU = {
     "students": "👥 O'quvchilar va Qarzlar",
     "backup": "📥 Bazani yuklab olish (Backup)",
     "cleanup": "🗑 Bazani tozalash",
+    "movies": "🎬 Kino qo'shish",
+    "moviestats": "📊 Kino statistikasi",
 }
 STUDENT_MENU = {
     "speak": "🎙 Speaking topshirish",
@@ -108,6 +111,7 @@ def admin_reply_keyboard() -> ReplyKeyboardMarkup:
             [KeyboardButton(text="📱 Muzaffar Amirov Paneli",
                             web_app=WebAppInfo(url=config.WEBAPP_URL))],
             [KeyboardButton(text=ADMIN_MENU["speak"]), KeyboardButton(text=ADMIN_MENU["students"])],
+            [KeyboardButton(text=ADMIN_MENU["movies"]), KeyboardButton(text=ADMIN_MENU["moviestats"])],
             [KeyboardButton(text=ADMIN_MENU["backup"]), KeyboardButton(text=ADMIN_MENU["cleanup"])],
         ],
     )
@@ -319,6 +323,16 @@ async def btn_admin_new_speakings(message: types.Message):
 # /start command
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message, state: FSMContext):
+    # Film havolasi: t.me/<bot>?start=m_<token>
+    movie_token = _movie_token_from_start(message)
+    if movie_token:
+        await state.clear()
+        try:
+            await send_bot_movie(message.chat.id, movie_token, message.from_user)
+        except Exception as e:
+            logging.error(f"cmd_start film: {e}")
+            await message.answer("⛔ Filmni ochib bo'lmadi. Keyinroq qayta urinib ko'ring.")
+        return
     await state.clear()
     pending_logins.pop(message.from_user.id, None)
     try:
@@ -386,6 +400,342 @@ async def cmd_admin(message: types.Message):
         reply_markup=inline, parse_mode="HTML")
     await message.answer("📋 <b>Ustoz menyusi</b> — kerakli bo'limni tanlang:",
                          reply_markup=admin_reply_keyboard(), parse_mode="HTML")
+
+
+# ============================================================
+# FILMLAR TELEGRAM BOTIDA
+# Ustoz botga kino qo'shadi → havola oladi → saytga qo'yadi.
+# O'quvchi faqat havola orqali kiradi (pastda «Kinolar» tugmasi yo'q).
+# Kontent himoyalangan: nusxalash/forward va screenshot o'chirilgan.
+# ============================================================
+MOVIE_TABLE = "movie_telegram_files"
+MOVIE_VIEW_TABLE = "movie_telegram_views"
+_bot_username = ""
+
+
+class MovieAdd(StatesGroup):
+    video = State()
+    title = State()
+
+
+async def bot_username() -> str:
+    """Botning @username'i — film havolasi shundan yasaladi."""
+    global _bot_username
+    if _bot_username:
+        return _bot_username
+    try:
+        me = await bot.get_me()
+        _bot_username = str(getattr(me, "username", "") or "")
+    except Exception as e:
+        logging.warning(f"get_me (film havolasi): {e}")
+    return _bot_username
+
+
+async def movie_link(token: str) -> str:
+    uname = await bot_username()
+    if uname:
+        return f"https://t.me/{uname}?start=m_{token}"
+    return f"https://t.me/?start=m_{token}"
+
+
+def _movie_new_token() -> str:
+    return secrets.token_hex(5)
+
+
+def _movie_missing_table(err) -> bool:
+    msg = str(err)
+    return ("PGRST205" in msg or MOVIE_TABLE in msg or MOVIE_VIEW_TABLE in msg
+            or "schema cache" in msg)
+
+
+def _movie_token_from_start(message: types.Message) -> str:
+    parts = str(message.text or "").strip().split()
+    if len(parts) < 2:
+        return ""
+    arg = parts[1].strip()
+    if arg.lower().startswith("m_") and len(arg) > 2:
+        return arg[2:]
+    return ""
+
+
+def _movie_row_by_token(token: str):
+    try:
+        rows = supabase.table(MOVIE_TABLE).select("*").eq("token", token).limit(1).execute().data
+        return rows[0] if rows else None
+    except Exception as e:
+        logging.warning(f"movie row: {e}")
+        return None
+
+
+def _movie_view_touch(token: str, user, percent=None) -> None:
+    """Kim ochgani va qancha qismini ko'rgani (foiz) yoziladi."""
+    uid = int(getattr(user, "id", 0) or 0)
+    if not uid:
+        return
+    now = datetime.now(timezone.utc).isoformat()
+    sid = None
+    try:
+        st = student_by_chat(uid)
+        sid = st.get("id") if st else None
+    except Exception:
+        sid = None
+    try:
+        rows = (supabase.table(MOVIE_VIEW_TABLE).select("id, percent")
+                .eq("movie_token", token).eq("telegram_user_id", uid).limit(1).execute().data)
+        if rows:
+            cur = int(rows[0].get("percent") or 0)
+            new = cur if percent is None else max(cur, int(percent))
+            (supabase.table(MOVIE_VIEW_TABLE)
+             .update({"percent": new, "updated_at": now, "student_id": sid})
+             .eq("id", rows[0]["id"]).execute())
+        else:
+            supabase.table(MOVIE_VIEW_TABLE).insert({
+                "movie_token": token, "telegram_user_id": uid, "student_id": sid,
+                "percent": int(percent or 0), "opened_at": now, "updated_at": now
+            }).execute()
+    except Exception as e:
+        if not _movie_missing_table(e):
+            logging.warning(f"movie view: {e}")
+
+
+def movie_progress_kb(token: str) -> InlineKeyboardMarkup:
+    def btn(pct: int, label: str):
+        return InlineKeyboardButton(text=label, callback_data=f"mv:{token}:{pct}")
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [btn(25, "▶️ 25%"), btn(50, "▶️ 50%")],
+        [btn(75, "▶️ 75%"), btn(100, "✅ Tugatdim")],
+    ])
+
+
+async def send_bot_movie(chat_id: int, token: str, user) -> None:
+    """Filmni o'quvchiga bot orqali yuboradi (faqat havola orqali kirilganda)."""
+    row = _movie_row_by_token(token)
+    if not row:
+        await bot.send_message(
+            chat_id,
+            "⛔ Film topilmadi yoki havola eskirgan.\nUstozdan yangi havola so'rang.")
+        return
+    title = html.escape(str(row.get("title") or "Film"))
+    caption = (f"🎬 <b>{title}</b>\n\n"
+               "Kinoni tomosha qiling. Kontent himoyalangan — yuklab olish, "
+               "forward va screenshot o'chirilgan.")
+    kb = movie_progress_kb(token)
+    sent = False
+    try:
+        if str(row.get("file_type") or "video") == "document":
+            await bot.send_document(chat_id, row["file_id"], caption=caption,
+                                    parse_mode="HTML", protect_content=True, reply_markup=kb)
+        else:
+            await bot.send_video(chat_id, row["file_id"], caption=caption,
+                                 parse_mode="HTML", protect_content=True,
+                                 supports_streaming=True, reply_markup=kb)
+        sent = True
+    except Exception as e:
+        logging.warning(f"send_bot_movie #{token}: {e}")
+    if not sent:
+        try:
+            await bot.send_document(chat_id, row["file_id"], caption=caption,
+                                    parse_mode="HTML", protect_content=True, reply_markup=kb)
+            sent = True
+        except Exception as e:
+            logging.warning(f"send_bot_movie fallback #{token}: {e}")
+    if sent:
+        _movie_view_touch(token, user, None)
+    else:
+        await bot.send_message(chat_id, "⛔ Filmni yuborib bo'lmadi. Keyinroq qayta urinib ko'ring.")
+
+
+async def _movie_finish(message: types.Message, state: FSMContext, title: str) -> None:
+    data = await state.get_data()
+    draft = data.get("movie") or {}
+    await state.clear()
+    if not draft.get("file_id"):
+        await message.answer("⛔ Video topilmadi. Qaytadan «🎬 Kino qo'shish» tugmasini bosing.")
+        return
+    token = _movie_new_token()
+    link = await movie_link(token)
+    try:
+        supabase.table(MOVIE_TABLE).insert({
+            "token": token,
+            "title": title[:200],
+            "file_id": draft.get("file_id"),
+            "file_type": draft.get("file_type") or "video",
+            "file_unique_id": draft.get("file_unique_id") or "",
+            "duration": int(draft.get("duration") or 0),
+            "teacher_id": int(message.from_user.id),
+        }).execute()
+    except Exception as e:
+        logging.error(f"movie save: {e}")
+        hint = ("Supabase'da jadvallar yo'q — loyihadagi <code>supabase-telegram.sql</code> "
+                "faylini SQL Editor'da Run qiling."
+                if _movie_missing_table(e) else "Keyinroq qayta urinib ko'ring.")
+        await message.answer(f"⛔ Saqlab bo'lmadi.\n{hint}", parse_mode="HTML")
+        return
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎬 Botda tekshirish", url=link)]
+    ])
+    await message.answer(
+        "✅ <b>Kino botga qo'shildi</b>\n\n"
+        f"🎞 <b>{html.escape(title)}</b>\n\n"
+        "🔗 <b>Havola</b> (nusxalash uchun bosing):\n"
+        f"<code>{html.escape(link)}</code>\n\n"
+        "Saytda: <b>Filmlar → Link qo'shish</b> → shu havolani qo'ying va poster rasmini tanlang.\n"
+        "O'quvchi havolani ko'rmaydi — faqat <b>«Kinoni tomosha qilish»</b> tugmasini bosadi.",
+        parse_mode="HTML", reply_markup=kb)
+
+
+@dp.message(F.text == ADMIN_MENU["movies"])
+async def btn_admin_movie_add(message: types.Message, state: FSMContext):
+    if await _deny_non_admin(message):
+        return
+    await state.clear()
+    await state.set_state(MovieAdd.video)
+    await message.answer(
+        "🎬 <b>Kino qo'shish</b>\n\n"
+        "Kinoni <b>video</b> yoki <b>fayl</b> ko'rinishida yuboring (Telegram 2 GB gacha qabul qiladi).\n"
+        "Video bilan birga izoh (caption) yozsangiz, u film nomi bo'ladi.",
+        parse_mode="HTML")
+
+
+@dp.message(StateFilter(MovieAdd.video), F.video | F.document)
+async def on_movie_video(message: types.Message, state: FSMContext):
+    if await _deny_non_admin(message):
+        await state.clear()
+        return
+    media = message.video or message.document
+    if message.document:
+        mime = str(message.document.mime_type or "").lower()
+        fname = str(message.document.file_name or "")
+        if not (mime.startswith("video/") or re.search(
+                r"\.(mp4|mkv|mov|avi|webm|m4v|3gp|wmv)$", fname, re.I)):
+            await message.answer("⛔ Faqat video fayl yuboring (mp4, mkv, mov, avi...).")
+            return
+    await state.update_data(movie={
+        "file_id": media.file_id,
+        "file_unique_id": getattr(media, "file_unique_id", "") or "",
+        "file_type": "document" if message.document else "video",
+        "duration": int(getattr(media, "duration", 0) or 0),
+    })
+    caption = str(message.caption or "").strip()
+    if caption:
+        await _movie_finish(message, state, caption)
+        return
+    await state.set_state(MovieAdd.title)
+    await message.answer("✍️ Endi film nomini yozing (masalan: The Pursuit of Happyness).")
+
+
+@dp.message(StateFilter(MovieAdd.title), F.text)
+async def on_movie_title(message: types.Message, state: FSMContext):
+    if await _deny_non_admin(message):
+        await state.clear()
+        return
+    title = str(message.text or "").strip()
+    if not title:
+        await message.answer("Film nomini yozing.")
+        return
+    await _movie_finish(message, state, title)
+
+
+@dp.callback_query(F.data.startswith("mv:"))
+async def on_movie_progress(call: types.CallbackQuery):
+    parts = str(call.data or "").split(":")
+    if len(parts) != 3:
+        await call.answer()
+        return
+    token, raw = parts[1], parts[2]
+    try:
+        pct = max(0, min(100, int(raw)))
+    except ValueError:
+        await call.answer()
+        return
+    _movie_view_touch(token, call.from_user, pct)
+    await call.answer(f"✓ {pct}% saqlandi", show_alert=False)
+
+
+@dp.message(F.text == ADMIN_MENU["moviestats"])
+async def btn_admin_movie_stats(message: types.Message, state: FSMContext):
+    if await _deny_non_admin(message):
+        return
+    await state.clear()
+    try:
+        rows = (supabase.table(MOVIE_TABLE).select("id, token, title, created_at")
+                .order("created_at", desc=True).limit(15).execute().data or [])
+    except Exception as e:
+        hint = ("Supabase'da jadvallar yo'q — supabase-telegram.sql ni Run qiling."
+                if _movie_missing_table(e) else str(e)[:180])
+        await message.answer(f"⛔ Kinolar ro'yxatini olib bo'lmadi.\n{hint}")
+        return
+    if not rows:
+        await message.answer("Hali kino qo'shilmagan. «🎬 Kino qo'shish» tugmasidan boshlang.")
+        return
+    kb_rows = [
+        [InlineKeyboardButton(text=f"🎬 {str(r.get('title') or 'Film')[:38]}",
+                              callback_data=f"mstat:{r['id']}")]
+        for r in rows
+    ]
+    await message.answer("📊 <b>Kinolar</b> — statistikasini ko'rish uchun tanlang:",
+                         parse_mode="HTML",
+                         reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_rows))
+
+
+@dp.callback_query(F.data.startswith("mstat:"))
+async def on_movie_stats(call: types.CallbackQuery):
+    if not is_admin(call.from_user.id):
+        await call.answer("Faqat ustoz uchun", show_alert=True)
+        return
+    try:
+        mid = int(str(call.data or "").split(":", 1)[1])
+    except ValueError:
+        await call.answer("Xato")
+        return
+    try:
+        rows = supabase.table(MOVIE_TABLE).select("*").eq("id", mid).limit(1).execute().data or []
+    except Exception:
+        await call.answer("Bazadan olib bo'lmadi", show_alert=True)
+        return
+    if not rows:
+        await call.answer("Kino topilmadi", show_alert=True)
+        return
+    row = rows[0]
+    token = str(row.get("token") or "")
+    link = await movie_link(token)
+    try:
+        views = (supabase.table(MOVIE_VIEW_TABLE)
+                 .select("telegram_user_id, percent, updated_at")
+                 .eq("movie_token", token).order("updated_at", desc=True)
+                 .limit(60).execute().data or [])
+    except Exception:
+        views = []
+    ids = [int(v.get("telegram_user_id") or 0) for v in views]
+    ids = [i for i in ids if i]
+    names = {}
+    if ids:
+        try:
+            st = (supabase.table("students").select("name, telegram_chat_id")
+                  .in_("telegram_chat_id", ids).execute().data or [])
+            for s in st:
+                names[int(s.get("telegram_chat_id") or 0)] = s.get("name") or ""
+        except Exception:
+            names = {}
+    lines = []
+    if not views:
+        lines.append("Hali hech kim ochmagan.")
+    for v in views:
+        uid = int(v.get("telegram_user_id") or 0)
+        pct = int(v.get("percent") or 0)
+        filled = max(0, min(5, round(pct / 20)))
+        bar = "█" * filled + "░" * (5 - filled)
+        name = names.get(uid) or f"ID {uid}"
+        when = str(v.get("updated_at") or "")[:16].replace("T", " ")
+        lines.append(f"{bar} <b>{pct}%</b> — {html.escape(str(name))} · {when}")
+    text = (f"📊 <b>{html.escape(str(row.get('title') or 'Film'))}</b>\n\n"
+            + "\n".join(lines)
+            + f"\n\n🔗 <code>{html.escape(link)}</code>")
+    try:
+        await call.message.answer(text, parse_mode="HTML")
+    except Exception as e:
+        logging.warning(f"movie stats send: {e}")
+    await call.answer()
 
 
 # ============================================================
@@ -3694,8 +4044,10 @@ async def main():
     _bg_tasks.add(asyncio.create_task(reminders_watcher()))  # uyga vazifa / to'lov eslatmalari
 
     # Diagnostika: qaysi bot jonli — logda username ko'rinadi
+    global _bot_username
     try:
         me = await bot.get_me()
+        _bot_username = str(getattr(me, "username", "") or "")
         logging.info(f"DIAGNOSTIKA: bot ishga tushdi -> @{me.username} (id={me.id})")
     except Exception as e:
         logging.error(f"DIAGNOSTIKA: getMe muvaffaqiyatsiz — TOKEN noto'g'ri yoki tarmoqda muammo: {e}")

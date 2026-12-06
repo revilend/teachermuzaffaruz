@@ -236,6 +236,7 @@ create table if not exists public.library_movies (
   video_url   text not null,
   video_name  text not null default '',
   allow_download boolean not null default false,
+  poster_url  text not null default '',
   created_at  timestamptz not null default now()
 );
 
@@ -409,6 +410,7 @@ select public.et_add_index('mock_tests_cat_idx', 'mock_tests', 'category, update
 select public.et_add_index('mock_attempts_sid_idx', 'mock_attempts', 'sid, updated_at desc');
 select public.et_add_index('mock_attempts_cat_idx', 'mock_attempts', 'category, updated_at desc');
 select public.et_add_col('library_movies', 'allow_download', 'boolean not null default false');
+select public.et_add_col('library_movies', 'poster_url', 'text');
 select public.et_add_index('library_resources_group_idx', 'library_resources', 'group_id, created_at desc');
 select public.et_add_index('library_movies_group_idx', 'library_movies', 'group_id, created_at desc');
 select public.et_add_index('library_movie_cues_status_idx', 'library_movie_cues', 'status, updated_at');

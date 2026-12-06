@@ -271,6 +271,7 @@
       title: r.title || '',
       videoUrl: r.video_url || '',
       videoName: r.video_name || '',
+      posterUrl: r.poster_url || '',
       allowDownload: r.allow_download === true || r.allow_download === 'true',
       createdAt: r.created_at || ''
     };
@@ -581,7 +582,11 @@
       : (meta && (meta.status === 'pending' || meta.status === 'processing')
         ? '<span class="pill lib-sub-wait">' + libIco('cc', 12) + ' ' + esc(t('Tayyorlanmoqda')) + '</span>'
         : '<span class="pill lib-sub-none">' + libIco('cc', 12) + ' ' + esc(t('Subtitr yo\'q')) + '</span>');
-    return '<div class="card lib-card">\n' +
+    var tgBadge = movieIsTelegram(m)
+      ? '<span class="pill">' + libIco('play', 12) + ' ' + esc(t('Bot')) + '</span>'
+      : '';
+    return '<div class="card lib-card' + (movieIsTelegram(m) ? ' lib-tg-card' : '') + '">\n' +
+      moviePosterHTML(m, true) +
       '  <div class="row between lib-card-head">\n' +
       '    <div class="col">\n' +
       '      <strong>' + esc(share.title) + '</strong>\n' +
@@ -594,7 +599,7 @@
 
       '  <div class="row between lib-movie-meta">\n' +
       '    <span class="muted small">' + fmtDMY(String(share.createdAt || '').slice(0, 10)) + '</span>\n' +
-      '    <span class="row" style="gap:6px">' + linkBadge + dlBadge + subBadge + '</span>\n' +
+      '    <span class="row" style="gap:6px">' + tgBadge + linkBadge + dlBadge + subBadge + '</span>\n' +
       '  </div>\n' +
       '  <button type="button" class="btn btn-ghost btn-sm btn-block" data-lib-act="movie-open" data-id="' + esc(m.id) + '">' + libIco('play', 15) + ' ' + t('Ko\'rish') + '</button>\n' +
       '</div>';
@@ -744,8 +749,11 @@
       '<p class="muted small">' + t('3 GB gacha video yuklash mumkin') + '</p>\n' +
       '</div>\n' +
       '<div id="lib-movie-link-wrap" hidden>\n' +
-      '  <input class="input" id="lib-movie-link" type="url" inputmode="url" autocomplete="off" placeholder="https://..." />\n' +
+      '  <input class="input" id="lib-movie-link" type="url" inputmode="url" autocomplete="off" placeholder="https://t.me/...?start=m_..." />\n' +
       '  <p class="muted small">' + t("Havola o'quvchilarga ko'rinmaydi — film sayt ichida ochiladi") + '</p>\n' +
+      '  <label class="field-label" style="margin-top:8px">' + t('Film rasmi (poster)') + '</label>\n' +
+      libPickHTML('lib-movie-poster', t('Rasm tanlash'), 'image/*', t('Fayl tanlanmagan')) +
+      '  <p class="muted small">' + t("Rasm pastida o'quvchiga faqat «Kinoni tomosha qilish» tugmasi ko'rinadi") + '</p>\n' +
       '</div>\n' +
       '<label class="field-label" style="margin-top:8px">' + t('Subtitr fayli (ixtiyoriy)') + '</label>\n' +
       libPickHTML('lib-movie-subs', t('Subtitr faylini tanlash (.vtt / .srt)'), '.vtt,.srt,text/vtt,text/plain', t('Fayl tanlanmagan')) +
@@ -805,6 +813,8 @@
     var linkMode = !!(linkWrap && !linkWrap.hidden);
     var linkInp = $('#lib-movie-link');
     var linkUrl = String((linkInp && linkInp.value) || '').trim();
+    var pInp = $('#lib-movie-poster');
+    var posterFile = pInp && pInp.files ? pInp.files[0] : null;
     if (!g || gdb == null) { libShowError("Guruhni tanlang"); return; }
     if (linkMode) {
       if (!/^https?:\/\/\S+$/i.test(linkUrl)) { libShowError("To'g'ri havola kiriting (https://...)"); return; }
@@ -844,6 +854,14 @@
       }
       var movieUrl = linkMode ? linkUrl : String((videoUp && videoUp.url) || '');
       var movieName = linkMode ? '' : String(video.name || '');
+      /* Poster ixtiyoriy: yuklanmasa film baribir saqlanadi */
+      var posterUrl = '';
+      if (posterFile) {
+        try {
+          var pUp = await uploadFileToR2(posterFile, 'library/' + gdb + '/posters');
+          posterUrl = String((pUp && pUp.url) || '');
+        } catch (ePoster) { posterUrl = ''; }
+      }
 
       var mode = await libStoreMode(c);
       var row;
@@ -852,18 +870,26 @@
         var rawMov = {
           id: mid, group_id: gdb, title: title,
           video_url: movieUrl, video_name: movieName,
+          poster_url: posterUrl,
           allow_download: false,
           created_at: new Date().toISOString()
         };
         await libKvPut(c, KV.mov + mid, rawMov);
         row = mapMovie(rawMov);
       } else {
-        var res = await c.from('library_movies').insert({
+        var newRow = {
           group_id: gdb,
           title: title,
           video_url: movieUrl,
-          video_name: movieName
-        }).select();
+          video_name: movieName,
+          poster_url: posterUrl
+        };
+        var res = await c.from('library_movies').insert(newRow).select();
+        /* poster_url ustuni hali qo'shilmagan bo'lsa (supabase-telegram.sql) — postersiz saqlanadi */
+        if (res.error && /poster_url|PGRST204/i.test(String((res.error && res.error.message) || res.error))) {
+          delete newRow.poster_url;
+          res = await c.from('library_movies').insert(newRow).select();
+        }
         if (res.error) throw res.error;
         row = mapMovie((res.data && res.data[0]) || { id: 'local' + Date.now(), group_id: gdb, title: title, video_url: movieUrl });
       }
@@ -917,7 +943,13 @@
       '<label class="field-label" for="lib-edit-title">' + t(kind === 'movie' ? 'Film nomi' : 'Nomi') + '</label>\n' +
       '<input class="input" id="lib-edit-title" type="text" value="' + esc(row.title) + '" />\n' +
       (kind === 'movie'
-        ? '<label class="field-label" style="margin-top:8px">' + t('Video havolasi (link)') + '</label>\n' +
+        ? '<label class="field-label" style="margin-top:8px">' + t('Film rasmi (poster)') + '</label>\n' +
+          (row.posterUrl
+            ? '<div class="lib-poster lib-poster-thumb"><img src="' + esc(row.posterUrl) + '" alt="" loading="lazy" referrerpolicy="no-referrer" /></div>\n'
+            : '') +
+          libPickHTML('lib-edit-poster', t('Rasm tanlash'), 'image/*', t('Fayl tanlanmagan')) +
+          '<p class="muted small">' + t("Rasm o'quvchiga «Kinoni tomosha qilish» tugmasi ustida ko'rinadi") + '</p>\n' +
+          '<label class="field-label" style="margin-top:8px">' + t('Video havolasi (link)') + '</label>\n' +
           '<input class="input" id="lib-edit-link" type="url" inputmode="url" autocomplete="off" placeholder="https://..." value="' + esc(movieIsLink(row) ? row.videoUrl : '') + '" />\n' +
           '<p class="muted small">' + t("Havola kiritilsa film shu linkdan ochiladi va o'quvchiga ko'rinmaydi. Bo'sh qoldirilsa manba o'zgarmaydi.") + '</p>\n' +
           '<div class="switch-row">\n' +
@@ -1053,6 +1085,40 @@
     }));
   }
 
+  /* Film rasmi (poster) — barcha guruh nusxalariga bir xil yoziladi */
+  async function setMoviePoster(row, url) {
+    var rows = shareRows('movie', row);
+    var c = libClient();
+    if (!c) throw new Error("Baza bilan aloqa yo'q");
+    var mode = await libStoreMode(c);
+    var poster = String(url || '');
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r.dbId == null) continue;
+      if (mode === 'kv') {
+        var key = KV.mov + r.dbId;
+        var raw = (await libKvGet(c, key)) || {
+          id: r.dbId, group_id: groupDbId(r.groupId), title: r.title,
+          video_url: r.videoUrl, video_name: r.videoName || '', created_at: r.createdAt
+        };
+        raw.poster_url = poster;
+        await libKvPut(c, key, raw);
+      } else {
+        var res = await c.from('library_movies').update({ poster_url: poster }).eq('id', r.dbId);
+        if (res && res.error) throw res.error;
+      }
+    }
+    var ids = {};
+    rows.forEach(function (x) { ids[x.id] = 1; });
+    writeList(KEYS.movies, moviesAll().map(function (x) {
+      if (!ids[x.id]) return x;
+      var nx = {};
+      for (var k in x) nx[k] = x[k];
+      nx.posterUrl = poster;
+      return nx;
+    }));
+  }
+
   async function saveEdit(kind, id) {
     if (!isTeacher()) { toast("Ruxsat yo'q", 'error'); return; }
     var row = (kind === 'movie' ? moviesAll() : resourcesAll()).filter(function (x) { return x.id === id; })[0];
@@ -1062,6 +1128,8 @@
     if (!title) { libShowError("Nomi bo'sh bo'lmasin"); return; }
     var linkInp = kind === 'movie' ? $('#lib-edit-link') : null;
     var newLink = String((linkInp && linkInp.value) || '').trim();
+    var posterInp = kind === 'movie' ? $('#lib-edit-poster') : null;
+    var posterFile = posterInp && posterInp.files ? posterInp.files[0] : null;
     if (linkInp && newLink && !/^https?:\/\/\S+$/i.test(newLink)) {
       libShowError("To'g'ri havola kiriting (https://...)"); return;
     }
@@ -1085,6 +1153,14 @@
       if (title !== row.title) await renameShare(kind, row, title);
       if (linkChanged) await setMovieLink(row, newLink);
       if (dlChanged) await setMovieDownload(row, dlAllowed);
+      if (kind === 'movie' && posterFile) {
+        var firstRow = shareRows('movie', row)[0] || row;
+        var gdbP = groupDbId(firstRow.groupId);
+        try {
+          var pUp2 = await uploadFileToR2(posterFile, 'library/' + (gdbP == null ? '0' : gdbP) + '/posters');
+          if (pUp2 && pUp2.url) await setMoviePoster(row, pUp2.url);
+        } catch (eP) { /* poster ixtiyoriy */ }
+      }
     } catch (e) {
       if (btn) btn.disabled = false;
       libShowError("Saqlab bo'lmadi: " + libErrText(e));
@@ -1320,7 +1396,7 @@
     var btn = $('[data-lib-act="do-del-movie"]');
     if (btn) btn.disabled = true;
     try {
-      await deleteCloudFiles([row.videoUrl]);
+      await deleteCloudFiles([row.videoUrl, row.posterUrl]);
       var c = libClient();
       if (c) {
         var mode = await libStoreMode(c);
@@ -1438,6 +1514,13 @@
       .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
     if (!list.length) return emptyState("Hozircha film yo'q", 'video');
     return list.map(function (m) {
+      if (movieIsTelegram(m)) {
+        return '<div class="card lib-card lib-tg-card">\n' +
+          moviePosterHTML(m) +
+          '  <div class="lib-tg-title">' + esc(m.title) + '</div>\n' +
+          '  <button type="button" class="btn btn-primary btn-block" data-lib-act="movie-tg" data-id="' + esc(m.id) + '">' + libIco('play', 16) + ' ' + t('Kinoni tomosha qilish') + '</button>\n' +
+          '</div>';
+      }
       var w = watchFor(m.dbId, st.id);
       var dlOk = !!m.allowDownload && !movieIsLink(m);
       var mins = Math.floor((w ? w.seconds : 0) / 60);
@@ -1471,6 +1554,30 @@
     if (typeof R2_PUBLIC_BASE === 'string' && R2_PUBLIC_BASE && u.indexOf(R2_PUBLIC_BASE) === 0) return false;
     if (typeof R2_UPLOAD_URL === 'string' && R2_UPLOAD_URL && u.indexOf(R2_UPLOAD_URL) === 0) return false;
     return true;
+  }
+
+  /* Telegram botga qo'shilgan film: havola t.me/...?start=m_<token> ko'rinishida.
+     O'quvchi tugmani bosganda botga o'tadi va filmni faqat shu yerda ko'radi. */
+  function movieIsTelegram(m) {
+    var u = String((m && m.videoUrl) || '');
+    return /^https?:\/\/(?:www\.)?(?:t|telegram)\.me\/[^?\s]+\?[^#\s]*\bstart=m_[A-Za-z0-9_-]+/i.test(u);
+  }
+
+  function movieTgLink(m) {
+    var u = String((m && m.videoUrl) || '');
+    return movieIsTelegram(m) ? u : '';
+  }
+
+  /* Rasm (poster) — link bo'limidagi film kartochkasi uchun */
+  function moviePosterHTML(m, compact) {
+    var p = String((m && m.posterUrl) || '');
+    if (!p) {
+      if (compact) return '';
+      return '<div class="lib-poster lib-poster-empty">' + libIco('film', 34) + '</div>';
+    }
+    return '<div class="lib-poster' + (compact ? ' lib-poster-thumb' : '') + '">' +
+      '<img src="' + esc(p) + '" alt="' + esc(m.title || '') + '" loading="lazy" referrerpolicy="no-referrer" />' +
+      '</div>';
   }
 
   function libStreamSig(u) {
@@ -1510,7 +1617,23 @@
     return '';
   }
 
+  /* Telegram filmi: saytda pleyer yo'q — poster va bitta tugma. Havola HTML'da ko'rinmaydi. */
+  function movieTelegramHTML(m) {
+    return '<div class="lib-player-wrap" id="lib-player-wrap">\n' +
+      '  <div class="lib-player-top">\n' +
+      '    <button type="button" class="btn btn-xs ghost" data-lib-act="movie-back">' + libIco('close', 14) + ' ' + t('Orqaga') + '</button>\n' +
+      '    <span class="lib-player-title">' + esc(m.title) + '</span>\n' +
+      '  </div>\n' +
+      '  <div class="lib-tg-player">\n' +
+      moviePosterHTML(m) +
+      '    <button type="button" class="btn btn-primary btn-block" data-lib-act="movie-tg" data-id="' + esc(m.id) + '">' + libIco('play', 16) + ' ' + t('Kinoni tomosha qilish') + '</button>\n' +
+      '    <p class="muted small">' + t("Film Telegram botda ochiladi — havola ko'rinmaydi.") + '</p>\n' +
+      '  </div>\n' +
+      '</div>';
+  }
+
   function moviePlayerHTML(m, st) {
+    if (movieIsTelegram(m)) return movieTelegramHTML(m);
     var w = st ? watchFor(m.dbId, st.id) : null;
     var watched = Math.floor(((w && w.seconds) || 0) / 60);
     var link = movieIsLink(m);
@@ -2080,7 +2203,7 @@
   /* Tanlangan fayl nomi tanlash tugmasi ostida ko'rinadi */
   document.addEventListener('change', function (e) {
     var inp = e.target;
-    if (!inp || !inp.id || ['lib-movie-file', 'lib-movie-subs', 'lib-res-files'].indexOf(inp.id) < 0) return;
+    if (!inp || !inp.id || ['lib-movie-file', 'lib-movie-subs', 'lib-res-files', 'lib-movie-poster', 'lib-edit-poster'].indexOf(inp.id) < 0) return;
     var nameEl = document.getElementById(inp.id + '-name');
     if (!nameEl) return;
     var files = inp.files ? Array.prototype.slice.call(inp.files) : [];
@@ -2140,6 +2263,13 @@
     else if (act === 'save-movie') { e.preventDefault(); saveMovie(); }
     else if (act === 'del-movie') { e.preventDefault(); confirmDelete('movie', id); }
     else if (act === 'do-del-movie') { e.preventDefault(); doDeleteMovie(id); }
+    else if (act === 'movie-tg') {
+      e.preventDefault();
+      var tgRow = moviesAll().filter(function (x) { return x.id === id; })[0];
+      var tgUrl = tgRow ? movieTgLink(tgRow) : '';
+      if (tgUrl) { try { window.open(tgUrl, '_blank', 'noopener'); } catch (eTg) {} }
+      else toast("Havola topilmadi", 'error');
+    }
     else if (act === 'movie-open') {
       e.preventDefault();
       state.libMovieId = id;
@@ -2200,6 +2330,17 @@
         'If a link is entered, the movie plays from it and the link is hidden from students. Leave empty to keep the current source.',
       'Link': 'Link',
       'Film': 'Movie',
+      'Bot': 'Bot',
+      'Kinoni tomosha qilish': 'Watch the movie',
+      'Film rasmi (poster)': 'Movie poster',
+      'Rasm tanlash': 'Choose an image',
+      "Rasm pastida o'quvchiga faqat «Kinoni tomosha qilish» tugmasi ko'rinadi":
+        'Below the image the student sees only the “Watch the movie” button',
+      "Rasm o'quvchiga «Kinoni tomosha qilish» tugmasi ustida ko'rinadi":
+        'The image is shown to the student above the “Watch the movie” button',
+      "Film Telegram botda ochiladi — havola ko'rinmaydi.":
+        'The movie opens in the Telegram bot — the link is hidden.',
+      'Havola topilmadi': 'Link not found',
       "To'g'ri havola kiriting (https://...)": 'Enter a valid link (https://...)',
       'Film nomini kiriting': 'Enter the movie title',
       'Fayl hajmi 3 GB dan oshmasligi kerak': 'File size must not exceed 3 GB',
