@@ -3851,6 +3851,14 @@ html { scrollbar-gutter: stable; }
 .lib-pick-name { font-size: 12px; color: var(--muted, #64748b); overflow-wrap: anywhere; }
 .lib-pick-name.has-file { color: var(--accent, #4f46e5); font-weight: 700; }
 
+/* Filmlar ekrani: «Film qo'shish» va «Link qo'shish» yonma-yon, bir xil ko'k tugma */
+.lib-movie-add-row { display: flex; flex-wrap: nowrap; gap: 8px; flex: 0 0 auto; }
+.lib-movie-add-row .btn {
+  white-space: nowrap; flex: 0 1 auto; min-width: 0;
+  padding-left: 11px; padding-right: 11px; font-size: 12.5px;
+}
+.lib-movie-add-row .btn .lib-ico { flex: 0 0 auto; }
+
 /* Film manbasi: «Fayl yuklash» / «Link qo'shish» tugmalari */
 .lib-src-tabs { display: flex; gap: 8px; margin: 2px 0 10px; }
 .lib-src-tab {

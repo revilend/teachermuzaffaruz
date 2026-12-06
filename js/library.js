@@ -539,9 +539,9 @@
       '    <h2 class="screen-title">' + libIco('film', 17) + ' ' + t('Filmlar') + '</h2>\n' +
       '    <div class="muted small">' + t("O'quvchilar uchun video filmlar") + '</div>\n' +
       '  </div>\n' +
-      '  <div class="row" style="gap:8px;flex-wrap:wrap">\n' +
-      '    <button type="button" class="btn btn-primary btn-sm" data-lib-act="add-movie">+ ' + t("Film qo'shish") + '</button>\n' +
-      '    <button type="button" class="btn btn-ghost btn-sm" data-lib-act="add-movie-link">' + libIco('link', 15) + ' ' + t("Link qo'shish") + '</button>\n' +
+      '  <div class="lib-movie-add-row">\n' +
+      '    <button type="button" class="btn btn-primary btn-sm" data-lib-act="add-movie">' + libIco('film', 15) + ' ' + t("Film qo'shish") + '</button>\n' +
+      '    <button type="button" class="btn btn-primary btn-sm" data-lib-act="add-movie-link">' + libIco('link', 15) + ' ' + t("Link qo'shish") + '</button>\n' +
       '  </div>\n' +
       '</div>\n' +
       (list.length ? libGroupByShare(list).map(movieCardTeacher).join('') : emptyState("Hozircha film yo'q", 'video'));
