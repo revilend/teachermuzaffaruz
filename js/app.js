@@ -492,6 +492,33 @@ async function uploadFileToR2(file, folderPath) {
   return uploadToFallbackStorage(file, path, safeName);
 }
 
+/* Film fayllari uchun: faqat Cloudflare R2. Supabase Storage zaxirasi yo'q —
+   aks holda katta video jimgina Supabase'ga tushib qolardi. R2 javob bermasa
+   xato qaytariladi va film saqlanmaydi. */
+async function uploadFileToR2Only(file, folderPath) {
+  if (!file) throw new Error('Fayl tanlanmagan');
+  const safeName = String(file.name || 'file').replace(/[^a-zA-Z0-9._-]/g, '_') || 'file';
+  const dir = String(folderPath || 'uploads').replace(/^\/+|\/+$/g, '');
+  const path = dir + '/' + Date.now() + '_' + safeName;
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('path', path);
+  let res = null;
+  try {
+    res = await fetch(R2_UPLOAD_URL, { method: 'POST', body: fd });
+  } catch (e) {
+    throw new Error('Cloudflare R2' + "ga ulanib bo'lmadi (tarmoq workers.dev'ni bloklagan bo'lishi mumkin): " + ((e && e.message) || 'Failed to fetch'));
+  }
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  const url = data && data.url ? String(data.url) : '';
+  if (res && res.ok && data && data.ok && url) {
+    return { url: url, path: path, bucket: 'r2', name: safeName };
+  }
+  const detail = (data && (data.error || data.message)) || ('HTTP ' + ((res && res.status) || '?'));
+  throw new Error("Cloudflare R2 yuklash xatosi: " + detail);
+}
+
 /* R2'dagi faylni o'chiradi. Har qanday xato yutiladi — fayl o'chmasa ham
    asosiy amal (vazifa/topshiriq/chek o'chirish) davom etadi. */
 async function deleteFileFromR2(fileUrl) {

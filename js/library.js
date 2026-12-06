@@ -638,6 +638,8 @@
       m += " — Supabase'da supabase.sql 18-bo'limini Run qiling";
     } else if (/allow_download/i.test(m)) {
       m += " — Supabase'da supabase.sql faylidagi 'library_movies allow_download' qatorini Run qiling";
+    } else if (/Cloudflare R2/i.test(m)) {
+      m += " — film fayllari faqat Cloudflare R2'ga yuboriladi; tarmoqni almashtirib qayta urinib ko'ring";
     }
     return m;
   }
@@ -790,7 +792,8 @@
         cues = parsed.cues;
       }
       if (hint) hint.textContent = t('Video yuklanmoqda…');
-      videoUp = await uploadFileToR2(video, 'library/' + gdb + '/movies');
+      /* Film faqat Cloudflare R2'ga yuklanadi (Supabase Storage'ga emas) */
+      videoUp = await uploadFileToR2Only(video, 'library/' + gdb + '/movies');
 
       var mode = await libStoreMode(c);
       var row;
