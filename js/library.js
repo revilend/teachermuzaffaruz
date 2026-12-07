@@ -1240,7 +1240,8 @@
       if (mode === 'kv') {
         var mid = libKvId('m');
         var rawM = { id: mid, group_id: gdb, title: src.title, video_url: src.videoUrl,
-          video_name: src.videoName || '', allow_download: !!src.allowDownload, created_at: nowIso };
+          video_name: src.videoName || '', poster_url: src.posterUrl || '',
+          allow_download: !!src.allowDownload, created_at: nowIso };
         await libKvPut(c, KV.mov + mid, rawM);
         return mapMovie(rawM);
       }
@@ -1250,7 +1251,14 @@
       };
       /* ustun eski bazada bo'lmasa ham nusxa yozilaveradi */
       if (src.allowDownload) movieIns.allow_download = true;
+      /* Poster ham nusxaga ko'chadi — aks holda yangi guruh o'quvchilarida
+         rasm ko'rinmay qoladi. */
+      if (src.posterUrl) movieIns.poster_url = src.posterUrl;
       var mres = await c.from('library_movies').insert(movieIns).select();
+      if (mres.error && movieIns.poster_url && /poster_url|PGRST204/i.test(String(mres.error.message || mres.error))) {
+        delete movieIns.poster_url;
+        mres = await c.from('library_movies').insert(movieIns).select();
+      }
       if (mres.error) throw mres.error;
       var movie = mapMovie((mres.data && mres.data[0]) || { id: 'local' + Date.now(), group_id: gdb,
         title: src.title, video_url: src.videoUrl, video_name: src.videoName || '', created_at: nowIso });
