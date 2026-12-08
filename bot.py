@@ -132,6 +132,19 @@ def get_main_keyboard() -> ReplyKeyboardMarkup:
     )
 
 
+def admin_notice_kb(text: str = "") -> InlineKeyboardMarkup:
+    """Ustozga ketadigan bildirishnoma ostidagi tugma.
+
+    Mock natijasi bo'lsa "Mock testlarni ochish", aks holda "Ilovani ochish" —
+    ilgari bildirishnomalar tugmasiz ketib, ustoz ilovani qo'lda ochishga
+    majbur bo'lardi.
+    """
+    label = "📝 Mock testlarni ochish" if "MOCK" in str(text or "").upper() else "📱 Ilovani ochish"
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=label, web_app=WebAppInfo(url=config.WEBAPP_URL))]
+    ])
+
+
 def webapp_menu_button(admin: bool = False) -> MenuButtonWebApp:
     """Telegram menyu tugmasi — har doim https://teachermuzaffar.uz/ manziliga."""
     return MenuButtonWebApp(
@@ -2504,7 +2517,8 @@ async def mock_attempts_tick() -> int:
             for aid in config.ADMIN_IDS:
                 try:
                     await bot.send_message(chat_id=aid, text=text, parse_mode="HTML",
-                                           disable_notification=False)
+                                           disable_notification=False,
+                                           reply_markup=admin_notice_kb(text))
                     sent += 1
                 except Exception as e:
                     logging.warning(f"mock result notify {aid}: {e}")
@@ -3584,6 +3598,7 @@ async def outbox_tick() -> int:
                 target_ids = [target_id]
             else:
                 target_ids = [int(raw_chat) if raw_chat.lstrip("-").isdigit() else raw_chat]
+            is_admin = raw_chat.upper() == "ADMIN" or raw_chat == "0"
             delivered = 0
             for target_id in target_ids:
                 try:
@@ -3591,7 +3606,8 @@ async def outbox_tick() -> int:
                         chat_id=target_id,
                         text=text,
                         parse_mode="HTML",
-                        disable_notification=False
+                        disable_notification=False,
+                        reply_markup=admin_notice_kb(text) if is_admin else None
                     )
                     delivered += 1
                 except Exception as e_t:
