@@ -132,19 +132,6 @@ def get_main_keyboard() -> ReplyKeyboardMarkup:
     )
 
 
-def admin_notice_kb(text: str = "") -> InlineKeyboardMarkup:
-    """Ustozga ketadigan bildirishnoma ostidagi tugma.
-
-    Mock natijasi bo'lsa "Mock testlarni ochish", aks holda "Ilovani ochish" —
-    ilgari bildirishnomalar tugmasiz ketib, ustoz ilovani qo'lda ochishga
-    majbur bo'lardi.
-    """
-    label = "📝 Mock testlarni ochish" if "MOCK" in str(text or "").upper() else "📱 Ilovani ochish"
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=label, web_app=WebAppInfo(url=config.WEBAPP_URL))]
-    ])
-
-
 def webapp_menu_button(admin: bool = False) -> MenuButtonWebApp:
     """Telegram menyu tugmasi — har doim https://teachermuzaffar.uz/ manziliga."""
     return MenuButtonWebApp(
@@ -353,6 +340,15 @@ async def cmd_start(message: types.Message, state: FSMContext):
         await sync_menu_button(message.from_user.id, admin=is_admin(message.from_user.id))
         user_id = message.from_user.id
         user_name = html.escape(message.from_user.full_name or "O'quvchi")
+
+        # Ustoz /start bosganda o'quvchi menyusi emas, ustoz menyusi kelishi shart
+        # (aks holda «🎬 Kino qo'shish» kabi tugmalar ko'rinmay qoladi).
+        if is_admin(message.from_user.id):
+            await message.answer(
+                f"Assalomu alaykum, <b>{user_name}</b>!\n\n"
+                "Ustoz menyusi tayyor — kerakli bo'limni tanlang:",
+                reply_markup=admin_reply_keyboard(), parse_mode="HTML")
+            return
 
         # Yangi/oldingi foydalanuvchini bazadan topish (single() ishlatilmaydi)
         student = None
@@ -2518,7 +2514,7 @@ async def mock_attempts_tick() -> int:
                 try:
                     await bot.send_message(chat_id=aid, text=text, parse_mode="HTML",
                                            disable_notification=False,
-                                           reply_markup=admin_notice_kb(text))
+                                           reply_markup=admin_reply_keyboard())
                     sent += 1
                 except Exception as e:
                     logging.warning(f"mock result notify {aid}: {e}")
@@ -3607,7 +3603,7 @@ async def outbox_tick() -> int:
                         text=text,
                         parse_mode="HTML",
                         disable_notification=False,
-                        reply_markup=admin_notice_kb(text) if is_admin else None
+                        reply_markup=admin_reply_keyboard() if is_admin else None
                     )
                     delivered += 1
                 except Exception as e_t:
