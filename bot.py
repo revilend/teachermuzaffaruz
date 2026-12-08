@@ -630,6 +630,25 @@ async def send_bot_movie(chat_id: int, token: str, user) -> None:
             chat_id,
             "⛔ Film topilmadi yoki havola eskirgan.\nUstozdan yangi havola so'rang.")
         return
+    # Avval ro'yxatdan o'tish (login/parol orqali ulanish) talab qilinadi:
+    # hisobi ulanmagan odamga film yuborilmaydi, aks holda statistikada
+    # ismi noma'lum ko'rinadi va film begona odamga tarqaladi.
+    viewer_id = int(getattr(user, "id", chat_id) or chat_id or 0)
+    if not is_admin(viewer_id):
+        st = student_by_chat(chat_id)
+        if not st:
+            await bot.send_message(
+                chat_id,
+                "🔒 <b>Kinoni ko'rish uchun ro'yxatdan o'ting</b>\n\n"
+                "Filmni yuborishdan oldin hisobingizni botga ulashingiz kerak:\n\n"
+                "1️⃣ Pastdagi <b>🔑 Login orqali ulash</b> tugmasini bosing\n"
+                "2️⃣ Saytga kirishdagi <b>login</b> va <b>parol</b>ni yozing\n\n"
+                "Yoki bitta qatorda yuboring: <code>/login login parol</code>\n\n"
+                "Ulanganingizdan keyin shu havolani qayta oching.",
+                parse_mode="HTML",
+                reply_markup=get_main_keyboard())
+            return
+
     title = html.escape(str(row.get("title") or "Film"))
     caption = (f"🎬 <b>{title}</b>\n\n"
                "Kinoni tomosha qiling. Kontent himoyalangan — yuklab olish, "
