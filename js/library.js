@@ -646,6 +646,19 @@
       '</div>';
   }
 
+  /* Tahrirlash oynasidagi fayl qatori: yonida olib tashlash/qaytarish tugmasi bor */
+  function editFileRowHTML(f) {
+    var kind = f.type || libFileKind({ name: f.name, type: '' });
+    return '<div class="lib-file-row" data-url="' + esc(f.url) + '">\n' +
+      '  <span class="lib-file-ico">' + libIco('file', 15) + '</span>\n' +
+      '  <span class="lib-file-body">\n' +
+      '    <span class="lib-file-name">' + esc(f.name || t('Fayl')) + '</span>\n' +
+      '    <span class="lib-file-meta">' + esc(libKindLabel(kind)) + (f.size ? ' · ' + fmtFileSize(f.size) : '') + '</span>\n' +
+      '  </span>\n' +
+      '  <button type="button" class="btn btn-xs danger" data-lib-act="edit-file-rm" aria-label="' + esc(t("Faylni olib tashlash")) + '">' + libIco('trash', 14) + '</button>\n' +
+      '</div>';
+  }
+
   /* ---------------- ustoz: manba qo'shish ---------------- */
   function openResourceModal() {
     if (!isTeacher()) { toast("Ruxsat yo'q", 'error'); return; }
@@ -991,7 +1004,10 @@
           '          aria-label="' + esc(t('Yuklab olishga ruxsat')) + '"></button>\n' +
           '</div>\n' +
           '<p class="muted small">' + t("O'chirilgan bo'lsa o'quvchilar filmni yuklab ololmaydi") + '</p>\n'
-        : '') +
+        : '<label class="field-label" style="margin-top:8px">' + t('Fayllar') + '</label>\n' +
+          '<div class="lib-file-list" id="lib-edit-files-list">' + (row.files || []).map(editFileRowHTML).join('') + '</div>\n' +
+          libPickHTML('lib-edit-files', t("Yangi fayl qo'shish"), '', t('Fayl tanlanmagan'), true) +
+          '<p class="muted small">' + t("Yangi fayl tanlansa mavjud fayllarga qo'shiladi. Keraksiz faylni olib tashlash uchun yonidagi tugmani bosing") + '</p>\n') +
       '<label class="field-label" style="margin-top:8px">' + t('Guruhlar') + '</label>\n' +
       '<div class="lib-group-list" id="lib-groups-form">' + groups.map(function (g) {
         var checked = cur.indexOf(String(g.id)) >= 0;
@@ -1152,10 +1168,41 @@
     }));
   }
 
+  /* Manba fayllari — barcha guruh nusxalariga bir xil yoziladi */
+  async function setResourceFiles(rows, files) {
+    var c = libClient();
+    if (!c) throw new Error("Baza bilan aloqa yo'q");
+    var mode = await libStoreMode(c);
+    var next = Array.isArray(files) ? files : [];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r.dbId == null) continue;
+      if (mode === 'kv') {
+        var key = KV.res + r.dbId;
+        var raw = (await libKvGet(c, key)) || { id: r.dbId, group_id: groupDbId(r.groupId), title: r.title, created_at: r.createdAt };
+        raw.files = next;
+        await libKvPut(c, key, raw);
+      } else {
+        var res = await c.from('library_resources').update({ files: next }).eq('id', r.dbId);
+        if (res && res.error) throw res.error;
+      }
+    }
+    var ids = {};
+    rows.forEach(function (x) { ids[x.id] = 1; });
+    writeList(KEYS.resources, resourcesAll().map(function (x) {
+      if (!ids[x.id]) return x;
+      var nx = {};
+      for (var k in x) nx[k] = x[k];
+      nx.files = next;
+      return nx;
+    }));
+  }
+
   async function saveEdit(kind, id) {
     if (!isTeacher()) { toast("Ruxsat yo'q", 'error'); return; }
     var row = (kind === 'movie' ? moviesAll() : resourcesAll()).filter(function (x) { return x.id === id; })[0];
     if (!row) return;
+    var shareList = shareRows(kind, row);
     var titleInp = $('#lib-edit-title');
     var title = String((titleInp && titleInp.value) || '').trim();
     if (!title) { libShowError("Nomi bo'sh bo'lmasin"); return; }
@@ -1181,8 +1228,37 @@
     var dlBtn = $('#lib-edit-download');
     var dlAllowed = !!(dlBtn && dlBtn.classList.contains('on'));
     var dlChanged = kind === 'movie' && !!dlBtn && dlAllowed !== !!row.allowDownload;
+    var filesInp = kind === 'resource' ? $('#lib-edit-files') : null;
+    var addFiles = filesInp && filesInp.files ? Array.prototype.slice.call(filesInp.files) : [];
+    var removedUrls = [];
+    var filesBox = $('#lib-edit-files-list');
+    if (filesBox) {
+      Array.prototype.forEach.call(filesBox.querySelectorAll('.lib-file-row.is-removed'), function (el) {
+        var u = el.getAttribute('data-url');
+        if (u) removedUrls.push(String(u));
+      });
+    }
     try {
       if (title !== row.title) await renameShare(kind, row, title);
+      if (kind === 'resource' && (addFiles.length || removedUrls.length)) {
+        var keepFiles = (row.files || []).filter(function (f) { return removedUrls.indexOf(String(f.url)) < 0; });
+        var addedFiles = [];
+        if (addFiles.length) {
+          var gdbF = groupDbId((shareList[0] || row).groupId);
+          var dirF = 'library/' + (gdbF == null ? 'guruhsiz' : gdbF) + '/resources';
+          for (var fi = 0; fi < addFiles.length; fi++) {
+            var upF = await uploadFileToR2(addFiles[fi], dirF);
+            addedFiles.push({ url: upF.url, type: libFileKind(addFiles[fi]), name: addFiles[fi].name || upF.name || '', size: Number(addFiles[fi].size) || 0 });
+          }
+        }
+        if (!keepFiles.length && !addedFiles.length) {
+          if (btn) btn.disabled = false;
+          libShowError("Kamida bitta fayl qolsin");
+          return;
+        }
+        await setResourceFiles(shareList, keepFiles.concat(addedFiles));
+        if (removedUrls.length) { try { await deleteCloudFiles(removedUrls); } catch (eDel) { /* fayl xotirada qoladi */ } }
+      }
       if (linkChanged) await setMovieLink(row, newLink);
       if (dlChanged) await setMovieDownload(row, dlAllowed);
       if (kind === 'movie' && posterFile) {
@@ -2294,7 +2370,7 @@
   /* Tanlangan fayl nomi tanlash tugmasi ostida ko'rinadi */
   document.addEventListener('change', function (e) {
     var inp = e.target;
-    if (!inp || !inp.id || ['lib-movie-file', 'lib-movie-subs', 'lib-res-files', 'lib-movie-poster', 'lib-edit-poster'].indexOf(inp.id) < 0) return;
+    if (!inp || !inp.id || ['lib-movie-file', 'lib-movie-subs', 'lib-res-files', 'lib-movie-poster', 'lib-edit-poster', 'lib-edit-files'].indexOf(inp.id) < 0) return;
     var nameEl = document.getElementById(inp.id + '-name');
     if (!nameEl) return;
     var files = inp.files ? Array.prototype.slice.call(inp.files) : [];
@@ -2344,6 +2420,16 @@
       var on = !b.classList.contains('on');
       b.classList.toggle('on', on);
       b.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    else if (act === 'edit-file-rm') {
+      e.preventDefault();
+      var frow = b.closest ? b.closest('.lib-file-row') : null;
+      if (!frow) return;
+      var off = frow.classList.toggle('is-removed');
+      b.classList.toggle('danger', !off);
+      b.classList.toggle('ghost', off);
+      b.innerHTML = off ? libIco('checkCircle', 14) : libIco('trash', 14);
+      b.setAttribute('aria-label', off ? t("Faylni qaytarish") : t("Faylni olib tashlash"));
     }
     else if (act === 'save-resource') { e.preventDefault(); saveResource(); }
     else if (act === 'del-resource') { e.preventDefault(); confirmDelete('resource', id); }
@@ -2407,6 +2493,12 @@
       "Film qo'shish": 'Add movie',
       'Nomi': 'Title',
       'Fayllar': 'Files',
+      "Yangi fayl qo'shish": 'Add new file',
+      'Faylni olib tashlash': 'Remove file',
+      'Faylni qaytarish': 'Restore file',
+      "Yangi fayl tanlansa mavjud fayllarga qo'shiladi. Keraksiz faylni olib tashlash uchun yonidagi tugmani bosing":
+        'A selected file is added to the existing ones. Press the button next to a file to remove it',
+      'Kamida bitta fayl qolsin': 'Keep at least one file',
       'Guruh': 'Group',
       'Guruh (ixtiyoriy)': 'Group (optional)',
       'Guruh tanlanmagan': 'No group assigned',

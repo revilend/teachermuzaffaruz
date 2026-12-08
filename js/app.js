@@ -7984,9 +7984,29 @@ function profileScreen() {
   `;
 }
 /* ==================== MODALLAR ==================== */
+/* Modal ochiq turganda orqa oyna surilmaydi (mobil brauzerda "ortda sudralish"
+   muammosi shundan edi) — sahifa joyi saqlanib qoladi. */
+let modalScrollY = 0;
+function lockBodyScroll() {
+  if (document.body.classList.contains('modal-open')) return;
+  modalScrollY = window.pageYOffset || document.documentElement.scrollTop || 0;
+  document.body.classList.add('modal-open');
+  if (modalScrollY) document.body.style.top = (-modalScrollY) + 'px';
+}
+function unlockBodyScroll() {
+  if (!document.body.classList.contains('modal-open')) return;
+  document.body.classList.remove('modal-open');
+  document.body.style.top = '';
+  if (modalScrollY) {
+    document.documentElement.scrollTop = modalScrollY;
+    document.body.scrollTop = modalScrollY;
+  }
+  modalScrollY = 0;
+}
 function openModal(html) {
   $('#modal-sheet').innerHTML = html;
   $('#modal-overlay').hidden = false;
+  lockBodyScroll();
   applyCurrentLang($('#modal-sheet'));
 }
 function closeModal() {
@@ -7994,6 +8014,7 @@ function closeModal() {
   revokeHwPreview();
   $('#modal-overlay').hidden = true;
   $('#modal-sheet').innerHTML = '';
+  unlockBodyScroll();
   state.editor = null;
   state.slotMode = 'create';
   state.slotId = '';
@@ -9262,6 +9283,7 @@ function renderGradeEditor() {
     </div>
   `;
   $('#modal-overlay').hidden = false;
+  lockBodyScroll();
 }
 
 function openGradeEditor(sid, dkey) {
