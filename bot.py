@@ -514,6 +514,20 @@ def _movie_fmt_duration(seconds) -> str:
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
+def _movie_fmt_when(value) -> str:
+    """ISO vaqtni ustoz vaqtida (UTC+5) kun.oy.yil soat:daqiqa ko'rinishida."""
+    s = str(value or "").strip()
+    if not s:
+        return ""
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return s[:16].replace("T", " ")
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone(timedelta(hours=5))).strftime("%d.%m.%Y %H:%M")
+
+
 def _movie_student_id(uid: int):
     try:
         st = student_by_chat(uid)
@@ -796,17 +810,37 @@ async def on_movie_stats(call: types.CallbackQuery):
                  .limit(60).execute().data or [])
     except Exception:
         views = []
+    # Ismlarni ikki yo'l bilan topamiz: telegram_chat_id va student_id bo'yicha
+    # (ba'zi o'quvchilarning chat_id si bazada bo'sh bo'ladi).
     ids = [int(v.get("telegram_user_id") or 0) for v in views]
     ids = [i for i in ids if i]
-    names = {}
+    chat_names = {}
     if ids:
         try:
             st = (supabase.table("students").select("name, telegram_chat_id")
                   .in_("telegram_chat_id", ids).execute().data or [])
             for s in st:
-                names[int(s.get("telegram_chat_id") or 0)] = s.get("name") or ""
+                chat_names[int(s.get("telegram_chat_id") or 0)] = s.get("name") or ""
         except Exception:
-            names = {}
+            chat_names = {}
+    sid_ids = [int(v.get("student_id") or 0) for v in views]
+    sid_ids = [i for i in sid_ids if i]
+    id_names = {}
+    if sid_ids:
+        try:
+            st = (supabase.table("students").select("id, name")
+                  .in_("id", sid_ids).execute().data or [])
+            for s in st:
+                id_names[int(s.get("id") or 0)] = s.get("name") or ""
+        except Exception:
+            id_names = {}
+
+    def _viewer_name(v) -> str:
+        uid = int(v.get("telegram_user_id") or 0)
+        sid = int(v.get("student_id") or 0)
+        name = chat_names.get(uid) or id_names.get(sid) or ""
+        return str(name).strip()
+
     progress = []
     for v in views:
         dur = int(v.get("duration") or 0) or movie_duration
@@ -814,31 +848,35 @@ async def on_movie_stats(call: types.CallbackQuery):
     total = len(views)
     done = sum(1 for pct, dur in progress if dur > 0 and pct >= 95)
     avg = round(sum(pct for pct, _ in progress) / total) if total else 0
+    unknown = 0
     lines = []
     if not views:
-        lines.append("Hali hech kim ochmagan.")
-    for v, (pct, dur) in zip(views, progress):
+        lines.append("<i>Hali hech kim ochmagan.</i>")
+    for n, (v, (pct, dur)) in enumerate(zip(views, progress), 1):
         uid = int(v.get("telegram_user_id") or 0)
-        filled = max(0, min(5, round(pct / 20)))
-        bar = "█" * filled + "░" * (5 - filled)
-        name = names.get(uid) or f"ID {uid}"
-        when = str(v.get("started_at") or v.get("updated_at") or "")[:16].replace("T", " ")
-        line = f"{bar} <b>{pct}%</b> — {html.escape(str(name))} · {when}"
+        name = _viewer_name(v)
+        if not name:
+            unknown += 1
+            name = f"noma'lum o'quvchi · TG {uid}" if uid else "noma'lum o'quvchi"
+        when = _movie_fmt_when(v.get("started_at") or v.get("updated_at") or "")
         extra = []
         if dur > 0:
             extra.append(f"⏱ {_movie_fmt_duration(int(dur * pct / 100))} / {_movie_fmt_duration(dur)}")
         else:
-            extra.append("⏱ davomiylik noma'lum (taxminiy)")
+            extra.append("⏱ davomiylik noma'lum")
         opens = int(v.get("opens") or 0)
         if opens > 1:
-            extra.append(f"{opens} marta ochgan")
-        if dur > 0 and pct >= 95:
-            extra.append("✅ tugatgan")
-        lines.append(line + "\n    <i>" + " · ".join(extra) + "</i>")
+            extra.append(f"🔁 {opens} marta")
+        if when:
+            extra.append(f"🕒 {when}")
+        mark = " ✅" if dur > 0 and pct >= 95 else ""
+        lines.append(f"<b>{n}. {html.escape(name)}</b> — {pct}%{mark}\n    " + " · ".join(extra))
     text = (f"📊 <b>{html.escape(str(row.get('title') or 'Film'))}</b>\n"
-            f"👥 {total} o'quvchi · ✅ {done} tugatgan · o'rtacha {avg}%\n\n"
+            f"👥 {total} o'quvchi · ✅ {done} tugatgan · 📈 o'rtacha {avg}%\n\n"
             + "\n".join(lines)
-            + f"\n\n🔗 <code>{html.escape(link)}</code>")
+            + (f"\n\nℹ️ {unknown} ta o'quvchining ismi noma'lum: ular botga "
+               "<code>/login</code> bilan ulanmagan." if unknown else "")
+            + f"\n\n🔗 <a href=\"{html.escape(link)}\">Film havolasi</a>")
     try:
         await call.message.answer(text, parse_mode="HTML")
     except Exception as e:
