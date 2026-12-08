@@ -112,7 +112,6 @@ def admin_reply_keyboard() -> ReplyKeyboardMarkup:
                             web_app=WebAppInfo(url=config.WEBAPP_URL))],
             [KeyboardButton(text=ADMIN_MENU["speak"]), KeyboardButton(text=ADMIN_MENU["students"])],
             [KeyboardButton(text=ADMIN_MENU["movies"]), KeyboardButton(text=ADMIN_MENU["moviestats"])],
-            [KeyboardButton(text=ADMIN_MENU["backup"]), KeyboardButton(text=ADMIN_MENU["cleanup"])],
         ],
     )
 
@@ -514,18 +513,17 @@ def _movie_fmt_duration(seconds) -> str:
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
-def _movie_fmt_when(value) -> str:
-    """ISO vaqtni ustoz vaqtida (UTC+5) kun.oy.yil soat:daqiqa ko'rinishida."""
-    s = str(value or "").strip()
-    if not s:
-        return ""
-    try:
-        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
-    except ValueError:
-        return s[:16].replace("T", " ")
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone(timedelta(hours=5))).strftime("%d.%m.%Y %H:%M")
+def _movie_fmt_watched(seconds) -> str:
+    """Tomosha qilingan vaqtni «1 soat 34 daqiqa» ko'rinishida qaytaradi."""
+    total = max(0, int(seconds or 0))
+    hours, minutes = divmod(total // 60, 60)
+    if hours and minutes:
+        return f"{hours} soat {minutes} daqiqa"
+    if hours:
+        return f"{hours} soat"
+    if minutes:
+        return f"{minutes} daqiqa"
+    return "1 daqiqadan kam"
 
 
 def _movie_student_id(uid: int):
@@ -829,36 +827,34 @@ async def on_movie_stats(call: types.CallbackQuery):
                  .limit(60).execute().data or [])
     except Exception:
         views = []
-    # Ismlarni ikki yo'l bilan topamiz: telegram_chat_id va student_id bo'yicha
-    # (ba'zi o'quvchilarning chat_id si bazada bo'sh bo'ladi).
+    # O'quvchi ma'lumotlari (ism + guruh): chat_id va student_id bo'yicha.
     ids = [int(v.get("telegram_user_id") or 0) for v in views]
     ids = [i for i in ids if i]
-    chat_names = {}
+    by_chat = {}
     if ids:
         try:
-            st = (supabase.table("students").select("name, telegram_chat_id")
+            st = (supabase.table("students").select("id, name, group_id, telegram_chat_id")
                   .in_("telegram_chat_id", ids).execute().data or [])
             for s in st:
-                chat_names[int(s.get("telegram_chat_id") or 0)] = s.get("name") or ""
+                by_chat[int(s.get("telegram_chat_id") or 0)] = s
         except Exception:
-            chat_names = {}
+            by_chat = {}
     sid_ids = [int(v.get("student_id") or 0) for v in views]
     sid_ids = [i for i in sid_ids if i]
-    id_names = {}
+    by_id = {}
     if sid_ids:
         try:
-            st = (supabase.table("students").select("id, name")
+            st = (supabase.table("students").select("id, name, group_id")
                   .in_("id", sid_ids).execute().data or [])
             for s in st:
-                id_names[int(s.get("id") or 0)] = s.get("name") or ""
+                by_id[int(s.get("id") or 0)] = s
         except Exception:
-            id_names = {}
+            by_id = {}
 
-    def _viewer_name(v) -> str:
+    def _viewer(v) -> dict:
         uid = int(v.get("telegram_user_id") or 0)
         sid = int(v.get("student_id") or 0)
-        name = chat_names.get(uid) or id_names.get(sid) or ""
-        return str(name).strip()
+        return by_chat.get(uid) or by_id.get(sid) or {}
 
     progress = []
     for v in views:
@@ -867,40 +863,145 @@ async def on_movie_stats(call: types.CallbackQuery):
     total = len(views)
     done = sum(1 for pct, dur in progress if dur > 0 and pct >= 95)
     avg = round(sum(pct for pct, _ in progress) / total) if total else 0
-    unknown = 0
-    lines = []
-    if not views:
-        lines.append("<i>Hali hech kim ochmagan.</i>")
-    for n, (v, (pct, dur)) in enumerate(zip(views, progress), 1):
+    # Guruh nomlari
+    gids = []
+    for v in views:
+        gid = int(_viewer(v).get("group_id") or 0)
+        if gid:
+            gids.append(gid)
+    group_names = {}
+    if gids:
+        try:
+            gr = (supabase.table("groups").select("id, name")
+                  .in_("id", list(set(gids))).execute().data or [])
+            for g in gr:
+                group_names[int(g.get("id") or 0)] = str(g.get("name") or "").strip()
+        except Exception:
+            group_names = {}
+
+    def _group_of(v) -> str:
+        gid = int(_viewer(v).get("group_id") or 0)
+        return group_names.get(gid) or "Guruhsiz"
+
+    def _name_of(v) -> str:
         uid = int(v.get("telegram_user_id") or 0)
-        name = _viewer_name(v)
-        if not name:
+        name = str(_viewer(v).get("name") or "").strip()
+        return name or (f"noma'lum o'quvchi · TG {uid}" if uid else "noma'lum o'quvchi")
+
+    # O'quvchilar guruhi bo'yicha guruhlanadi: guruh nomi yuqorida, ichida
+    # har bir o'quvchi alohida qatorda (orasida bo'sh satr). Yangi tomosha
+    # qilgan o'quvchi o'z guruhining qatoriga qo'shilaveradi.
+    unknown = 0
+    sections = {}
+    if not views:
+        sections["Guruhsiz"] = ["<i>Hali hech kim ochmagan.</i>"]
+    for n, (v, (pct, dur)) in enumerate(zip(views, progress), 1):
+        if not str(_viewer(v).get("name") or "").strip():
             unknown += 1
-            name = f"noma'lum o'quvchi · TG {uid}" if uid else "noma'lum o'quvchi"
-        when = _movie_fmt_when(v.get("started_at") or v.get("updated_at") or "")
-        extra = []
-        if dur > 0:
-            extra.append(f"⏱ {_movie_fmt_duration(int(dur * pct / 100))} / {_movie_fmt_duration(dur)}")
-        else:
-            extra.append("⏱ davomiylik noma'lum")
-        opens = int(v.get("opens") or 0)
-        if opens > 1:
-            extra.append(f"🔁 {opens} marta")
-        if when:
-            extra.append(f"🕒 {when}")
+        gname = _group_of(v)
+        watched = int(dur * pct / 100) if dur > 0 else 0
         mark = " ✅" if dur > 0 and pct >= 95 else ""
-        lines.append(f"<b>{n}. {html.escape(name)}</b> — {pct}%{mark}\n    " + " · ".join(extra))
+        sections.setdefault(gname, []).append(
+            f"{n}. <b>{html.escape(_name_of(v))}</b> — 🕒 {_movie_fmt_watched(watched)}{mark}")
+    body_parts = []
+    for gname in sorted(sections, key=lambda g: (g == "Guruhsiz", g.lower())):
+        body_parts.append(f"<b>👥 {html.escape(gname)}</b>\n\n" + "\n\n".join(sections[gname]))
     text = (f"📊 <b>{html.escape(str(row.get('title') or 'Film'))}</b>\n"
             f"👥 {total} o'quvchi · ✅ {done} tugatgan · 📈 o'rtacha {avg}%\n\n"
-            + "\n".join(lines)
+            + "\n\n".join(body_parts)
             + (f"\n\nℹ️ {unknown} ta o'quvchining ismi noma'lum: ular botga "
                "<code>/login</code> bilan ulanmagan." if unknown else "")
             + f"\n\n🔗 <a href=\"{html.escape(link)}\">Film havolasi</a>")
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🗑 Filmni o'chirish", callback_data=f"mdel:{mid}")]
+    ])
     try:
-        await call.message.answer(text, parse_mode="HTML")
+        await call.message.answer(text, parse_mode="HTML", reply_markup=kb)
     except Exception as e:
         logging.warning(f"movie stats send: {e}")
     await call.answer()
+
+
+@dp.callback_query(F.data.startswith("mdel:"))
+async def on_movie_delete_ask(call: types.CallbackQuery):
+    """Ustoz statistikadan filmni o'chirishni so'raydi."""
+    if not is_admin(call.from_user.id):
+        await call.answer("Faqat ustoz uchun", show_alert=True)
+        return
+    try:
+        mid = int(str(call.data or "").split(":", 1)[1])
+    except ValueError:
+        await call.answer("Xato")
+        return
+    try:
+        rows = supabase.table(MOVIE_TABLE).select("id, title").eq("id", mid).limit(1).execute().data or []
+    except Exception:
+        await call.answer("Bazadan olib bo'lmadi", show_alert=True)
+        return
+    if not rows:
+        await call.answer("Kino topilmadi", show_alert=True)
+        return
+    title = html.escape(str(rows[0].get("title") or "Film"))
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Ha, o'chirish", callback_data=f"mdelok:{mid}")],
+        [InlineKeyboardButton(text="❌ Bekor qilish", callback_data=f"mdelno:{mid}")],
+    ])
+    await call.message.answer(
+        f"🗑 <b>{title}</b> o'chirilsinmi?\n\n"
+        "Havola ishlamay qoladi va ko'rish statistikasi ham o'chadi.\n"
+        "Saytdagi karta o'z-o'zidan o'chmaydi — uni sayt panelidagi "
+        "<b>Filmlar</b> bo'limidan olib tashlang.",
+        parse_mode="HTML", reply_markup=kb)
+    await call.answer()
+
+
+@dp.callback_query(F.data.startswith("mdelno:"))
+async def on_movie_delete_cancel(call: types.CallbackQuery):
+    if not is_admin(call.from_user.id):
+        await call.answer("Faqat ustoz uchun", show_alert=True)
+        return
+    try:
+        await call.message.edit_text("❌ O'chirish bekor qilindi.")
+    except Exception:
+        pass
+    await call.answer()
+
+
+@dp.callback_query(F.data.startswith("mdelok:"))
+async def on_movie_delete(call: types.CallbackQuery):
+    if not is_admin(call.from_user.id):
+        await call.answer("Faqat ustoz uchun", show_alert=True)
+        return
+    try:
+        mid = int(str(call.data or "").split(":", 1)[1])
+    except ValueError:
+        await call.answer("Xato")
+        return
+    try:
+        rows = supabase.table(MOVIE_TABLE).select("id, token, title").eq("id", mid).limit(1).execute().data or []
+    except Exception:
+        await call.answer("Bazadan olib bo'lmadi", show_alert=True)
+        return
+    if not rows:
+        await call.answer("Kino allaqachon o'chirilgan", show_alert=True)
+        return
+    token = str(rows[0].get("token") or "")
+    title = str(rows[0].get("title") or "Film")
+    try:
+        if token:
+            supabase.table(MOVIE_VIEW_TABLE).delete().eq("movie_token", token).execute()
+        supabase.table(MOVIE_TABLE).delete().eq("id", mid).execute()
+    except Exception as e:
+        logging.error(f"movie delete #{mid}: {e}")
+        await call.answer("O'chirib bo'lmadi", show_alert=True)
+        return
+    try:
+        await call.message.edit_text(
+            f"🗑 <b>{html.escape(title)}</b> o'chirildi.\nHavola endi ishlamaydi.",
+            parse_mode="HTML")
+    except Exception:
+        await call.message.answer(f"🗑 {html.escape(title)} o'chirildi.", parse_mode="HTML")
+    await call.answer("O'chirildi")
 
 
 # ============================================================
