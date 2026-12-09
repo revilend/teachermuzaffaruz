@@ -58,6 +58,26 @@ def check_password_match(entered: str, stored_hash_or_plain: str) -> bool:
 # ogohlantirishlarni yozamiz. Batafsil kerak bo'lsa LOG_LEVEL=INFO qo'yiladi.
 logging.basicConfig(level=str(os.getenv("LOG_LEVEL", "WARNING")).upper())
 
+# Faol soatlar (Toshkent, UTC+5) va kechagi tanaffus — env bilan o'zgartiriladi.
+ACTIVE_HOUR_START = int(os.getenv("ACTIVE_HOUR_START", "7") or 7)
+ACTIVE_HOUR_END = int(os.getenv("ACTIVE_HOUR_END", "22") or 22)
+QUIET_SLEEP_SECONDS = int(os.getenv("QUIET_SLEEP_SECONDS", "600") or 600)
+
+# ============================================================
+# Fon kuzatuvchilar faqat kerakli paytda ishlaydi.
+# Kunduzgi faol soatlardan tashqarida (kechasi) ular kamdan-kam tekshiradi,
+# shuning uchun Supabase trafigi (egress) keskin kamayadi.
+# ============================================================
+def _quiet_mode() -> bool:
+    """Toshkent vaqti faol soatlar ichida emasmi?"""
+    hour = (datetime.now(timezone.utc) + timedelta(hours=5)).hour
+    return not (ACTIVE_HOUR_START <= hour < ACTIVE_HOUR_END)
+
+
+async def _tick_sleep(active_seconds) -> None:
+    """Kuzatuvchi tanaffusi: faol soatda qisqa, kechasi uzoq."""
+    await asyncio.sleep(QUIET_SLEEP_SECONDS if _quiet_mode() else active_seconds)
+
 try:
     bot = Bot(token=config.BOT_TOKEN)
 except Exception as _e:
@@ -1774,7 +1794,7 @@ async def homework_watcher():
                 await asyncio.sleep(60)
             else:
                 logging.warning(f"homework watcher: {e}")
-        await asyncio.sleep(20)
+        await _tick_sleep(20)
 
 
 # ============================================================
@@ -2141,7 +2161,7 @@ async def reminders_watcher():
             await mock_debt_reminder_tick()
         except Exception as e:
             logging.warning(f"reminders watcher: {e}")
-        await asyncio.sleep(REMINDER_TICK_SECONDS)
+        await _tick_sleep(REMINDER_TICK_SECONDS)
 
 
 # ============================================================
@@ -2197,7 +2217,7 @@ async def voice_watcher():
             await voice_tick()
         except Exception as e:
             logging.warning(f"voice watcher: {e}")
-        await asyncio.sleep(20)
+        await _tick_sleep(20)
 
 
 # ============================================================
@@ -2271,7 +2291,7 @@ async def grades_watcher():
             await grade_tick()
         except Exception as e:
             logging.warning(f"grades watcher: {e}")
-        await asyncio.sleep(20)
+        await _tick_sleep(20)
 
 
 async def message_tick() -> int:
@@ -2327,7 +2347,7 @@ async def messages_watcher():
             await message_tick()
         except Exception as e:
             logging.warning(f"messages watcher: {e}")
-        await asyncio.sleep(20)
+        await _tick_sleep(20)
 
 
 # ============================================================
@@ -2594,7 +2614,7 @@ async def mock_tests_watcher():
             await mock_tests_tick()
         except Exception as e:
             logging.warning(f"mock tests watcher loop: {e}")
-        await asyncio.sleep(30)
+        await _tick_sleep(30)
 
 
 _MOCK_ATTEMPTS_SEEN_KEY = "mock_attempts_seen"
@@ -2703,7 +2723,7 @@ async def mock_attempts_watcher():
             await mock_attempts_tick()
         except Exception as e:
             logging.warning(f"mock attempts watcher loop: {e}")
-        await asyncio.sleep(30)
+        await _tick_sleep(30)
 
 
 # ============================================================
@@ -2821,7 +2841,7 @@ async def speaking_web_watcher():
             await speaking_web_tick()
         except Exception as e:
             logging.warning(f"speaking web watcher loop: {e}")
-        await asyncio.sleep(30)
+        await _tick_sleep(30)
 
 
 # ============================================================
@@ -3395,7 +3415,7 @@ async def receipt_watcher():
             await receipt_tick()
         except Exception as e:
             logging.warning(f"receipt watcher loop: {e}")
-        await asyncio.sleep(20)
+        await _tick_sleep(20)
 
 def _receipt_admin_targets(receipt: dict):
     """Chek yuborilgan barcha admin chatlari + kanal: [(chat_id, message_id), ...]."""
@@ -3797,7 +3817,7 @@ async def outbox_watcher():
             await outbox_tick()
         except Exception as e:
             logging.warning(f"outbox watcher loop error: {e}")
-        await asyncio.sleep(10)
+        await _tick_sleep(10)
 
 
 # ============================================================
@@ -4130,7 +4150,7 @@ async def movie_subs_watcher():
             await movie_subs_tick()
         except Exception as e:
             logging.warning(f"movie subs watcher loop: {e}")
-        await asyncio.sleep(60)
+        await _tick_sleep(60)
 
 
 # ============================================================
@@ -4289,7 +4309,7 @@ async def email_outbox_watcher():
             await email_outbox_tick()
         except Exception as e:
             logging.warning(f"email outbox watcher loop error: {e}")
-        await asyncio.sleep(20)
+        await _tick_sleep(20)
 
 
 # Asosiy ishga tushirish
