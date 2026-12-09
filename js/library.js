@@ -691,6 +691,11 @@
       m += " — Supabase'da supabase.sql 18-bo'limini Run qiling";
     } else if (/allow_download/i.test(m)) {
       m += " — Supabase'da supabase.sql faylidagi 'library_movies allow_download' qatorini Run qiling";
+    } else if (/(null value in column .group_id.|23502)/i.test(m)) {
+      /* Eski sahifa keshi yoki eski baza: guruh ixtiyoriy bo'lishi uchun
+         supabase-telegram.sql dagi drop not null qatorlari kerak. */
+      m += " — sahifani yangilang (Ctrl+Shift+R); yana chiqsa Supabase'da " +
+        "supabase-telegram.sql faylini Run qiling";
     } else if (/Cloudflare R2/i.test(m)) {
       m += " — film fayllari faqat Cloudflare R2'ga yuboriladi; tarmoqni almashtirib qayta urinib ko'ring";
     }
