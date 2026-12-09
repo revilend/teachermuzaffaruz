@@ -62,6 +62,10 @@ logging.basicConfig(level=str(os.getenv("LOG_LEVEL", "WARNING")).upper())
 ACTIVE_HOUR_START = int(os.getenv("ACTIVE_HOUR_START", "7") or 7)
 ACTIVE_HOUR_END = int(os.getenv("ACTIVE_HOUR_END", "22") or 22)
 QUIET_SLEEP_SECONDS = int(os.getenv("QUIET_SLEEP_SECONDS", "600") or 600)
+# Kuzatuvchilar tanaffusini umumiy sekinlashtirish koeffitsiyenti.
+# 1 = avvalgidek; 2 = har tick 2 baravar kam (trafik ~2 baravar kam).
+# Kodni o'zgartirmasdan Render'dagi env bilan sozlanadi.
+TICK_SLOWDOWN = max(1, min(10, int(os.getenv("TICK_SLOWDOWN", "2") or 2)))
 
 # ============================================================
 # Fon kuzatuvchilar faqat kerakli paytda ishlaydi.
@@ -76,7 +80,10 @@ def _quiet_mode() -> bool:
 
 async def _tick_sleep(active_seconds) -> None:
     """Kuzatuvchi tanaffusi: faol soatda qisqa, kechasi uzoq."""
-    await asyncio.sleep(QUIET_SLEEP_SECONDS if _quiet_mode() else active_seconds)
+    if _quiet_mode():
+        await asyncio.sleep(QUIET_SLEEP_SECONDS)
+    else:
+        await asyncio.sleep(active_seconds * TICK_SLOWDOWN)
 
 try:
     bot = Bot(token=config.BOT_TOKEN)
