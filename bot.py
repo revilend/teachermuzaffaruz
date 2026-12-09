@@ -3729,25 +3729,24 @@ def resolve_phone_chat(raw_chat: str):
 
 
 async def outbox_tick() -> int:
+    # Bitta so'rov: kutilayotgan (pending) va statusi NULL bo'lgan qatorlar.
+    # Ilgari har tick ikkita so'rov ketardi — trafikni kamaytirish uchun birlashtirildi.
     try:
-        rows = supabase.table("telegram_outbox").select("id, chat_id, text, status")\
-            .eq("status", "pending").order("id").limit(20).execute().data or []
+        rows = (supabase.table("telegram_outbox")
+                .select("id, chat_id, text, status")
+                .or_("status.eq.pending,status.is.null")
+                .order("id").limit(20).execute().data or [])
     except Exception as e:
         msg = str(e)
         if "PGRST205" in msg or "telegram_outbox" in msg:
             return 0
-        logging.warning(f"outbox_tick: {e}")
-        return 0
-
-    # Eski yozuvlarda status NULL bo'lib qolgan bo'lishi mumkin — ular ham yuboriladi
-    try:
-        legacy = (supabase.table("telegram_outbox")
-                  .select("id, chat_id, text, status")
-                  .is_("status", "null").order("id").limit(20).execute().data or [])
-        if legacy:
-            rows = list(rows) + [r for r in legacy if r["id"] not in {x["id"] for x in rows}]
-    except Exception:
-        pass
+        # Eski supabase-py `or_` ni bilmasa — oddiy so'rovga qaytamiz.
+        try:
+            rows = (supabase.table("telegram_outbox").select("id, chat_id, text, status")
+                    .is_("status", "null").order("id").limit(20).execute().data or [])
+        except Exception:
+            logging.warning(f"outbox_tick: {e}")
+            return 0
 
     sent_count = 0
     for r in rows:
@@ -4339,7 +4338,10 @@ async def main():
     _bg_tasks.add(asyncio.create_task(mock_attempts_watcher()))    # mock natijasi → ustozga
     _bg_tasks.add(asyncio.create_task(speaking_web_watcher()))     # sayt speaking → ustozga
     _bg_tasks.add(asyncio.create_task(outbox_watcher()))     # telegram_outbox eslatmalari
-    _bg_tasks.add(asyncio.create_task(movie_subs_watcher()))  # film avtomatik subtitrlari
+    # Film subtitrlari hozircha ishlatilmaydi (library_movie_cues bo'sh) —
+    # kerak bo'lsa ENABLE_MOVIE_SUBS=1 qo'yiladi, aks holda so'rov ketmaydi.
+    if str(os.getenv("ENABLE_MOVIE_SUBS", "")).strip().lower() in ("1", "true", "yes"):
+        _bg_tasks.add(asyncio.create_task(movie_subs_watcher()))  # film avtomatik subtitrlari
     _bg_tasks.add(asyncio.create_task(email_outbox_watcher()))  # Gmail xatlari
     _bg_tasks.add(asyncio.create_task(reminders_watcher()))  # uyga vazifa / to'lov eslatmalari
 
