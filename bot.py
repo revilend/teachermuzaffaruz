@@ -61,11 +61,11 @@ logging.basicConfig(level=str(os.getenv("LOG_LEVEL", "WARNING")).upper())
 # Faol soatlar (Toshkent, UTC+5) va kechagi tanaffus — env bilan o'zgartiriladi.
 ACTIVE_HOUR_START = int(os.getenv("ACTIVE_HOUR_START", "7") or 7)
 ACTIVE_HOUR_END = int(os.getenv("ACTIVE_HOUR_END", "22") or 22)
-QUIET_SLEEP_SECONDS = int(os.getenv("QUIET_SLEEP_SECONDS", "600") or 600)
+QUIET_SLEEP_SECONDS = int(os.getenv("QUIET_SLEEP_SECONDS", "1800") or 1800)
 # Kuzatuvchilar tanaffusini umumiy sekinlashtirish koeffitsiyenti.
 # 1 = avvalgidek; 2 = har tick 2 baravar kam (trafik ~2 baravar kam).
 # Kodni o'zgartirmasdan Render'dagi env bilan sozlanadi.
-TICK_SLOWDOWN = max(1, min(10, int(os.getenv("TICK_SLOWDOWN", "2") or 2)))
+TICK_SLOWDOWN = max(1, min(10, int(os.getenv("TICK_SLOWDOWN", "1") or 1)))
 
 # ============================================================
 # Fon kuzatuvchilar faqat kerakli paytda ishlaydi.
@@ -1801,7 +1801,7 @@ async def homework_watcher():
                 await asyncio.sleep(60)
             else:
                 logging.warning(f"homework watcher: {e}")
-        await _tick_sleep(20)
+        await _tick_sleep(180)
 
 
 # ============================================================
@@ -1818,7 +1818,7 @@ HW_REMINDER_HOUR = 19                        # muddatdan 1 kun oldin
 PAY_REMINDER_WEEKDAY = 4                     # Juma (dushanba = 0)
 PAY_REMINDER_HOUR = 0                        # 00:00
 MOCK_DEBT_REMINDER_HOUR = 8                   # har kuni 08:00
-REMINDER_TICK_SECONDS = 60
+REMINDER_TICK_SECONDS = 300
 
 # Shu jarayonda yuborilgan/belgilangan eslatma kalitlari (takror so'rov bo'lmasin)
 _reminder_sent: set = set()
@@ -2224,7 +2224,7 @@ async def voice_watcher():
             await voice_tick()
         except Exception as e:
             logging.warning(f"voice watcher: {e}")
-        await _tick_sleep(20)
+        await _tick_sleep(120)
 
 
 # ============================================================
@@ -2298,7 +2298,7 @@ async def grades_watcher():
             await grade_tick()
         except Exception as e:
             logging.warning(f"grades watcher: {e}")
-        await _tick_sleep(20)
+        await _tick_sleep(60)
 
 
 async def message_tick() -> int:
@@ -2354,7 +2354,7 @@ async def messages_watcher():
             await message_tick()
         except Exception as e:
             logging.warning(f"messages watcher: {e}")
-        await _tick_sleep(20)
+        await _tick_sleep(60)
 
 
 # ============================================================
@@ -2621,7 +2621,7 @@ async def mock_tests_watcher():
             await mock_tests_tick()
         except Exception as e:
             logging.warning(f"mock tests watcher loop: {e}")
-        await _tick_sleep(30)
+        await _tick_sleep(180)
 
 
 _MOCK_ATTEMPTS_SEEN_KEY = "mock_attempts_seen"
@@ -2730,7 +2730,7 @@ async def mock_attempts_watcher():
             await mock_attempts_tick()
         except Exception as e:
             logging.warning(f"mock attempts watcher loop: {e}")
-        await _tick_sleep(30)
+        await _tick_sleep(180)
 
 
 # ============================================================
@@ -2848,7 +2848,7 @@ async def speaking_web_watcher():
             await speaking_web_tick()
         except Exception as e:
             logging.warning(f"speaking web watcher loop: {e}")
-        await _tick_sleep(30)
+        await _tick_sleep(120)
 
 
 # ============================================================
@@ -3422,7 +3422,7 @@ async def receipt_watcher():
             await receipt_tick()
         except Exception as e:
             logging.warning(f"receipt watcher loop: {e}")
-        await _tick_sleep(20)
+        await _tick_sleep(300)
 
 def _receipt_admin_targets(receipt: dict):
     """Chek yuborilgan barcha admin chatlari + kanal: [(chat_id, message_id), ...]."""
@@ -3823,7 +3823,7 @@ async def outbox_watcher():
             await outbox_tick()
         except Exception as e:
             logging.warning(f"outbox watcher loop error: {e}")
-        await _tick_sleep(10)
+        await _tick_sleep(30)
 
 
 # ============================================================
@@ -4156,7 +4156,7 @@ async def movie_subs_watcher():
             await movie_subs_tick()
         except Exception as e:
             logging.warning(f"movie subs watcher loop: {e}")
-        await _tick_sleep(60)
+        await _tick_sleep(300)
 
 
 # ============================================================
@@ -4315,7 +4315,7 @@ async def email_outbox_watcher():
             await email_outbox_tick()
         except Exception as e:
             logging.warning(f"email outbox watcher loop error: {e}")
-        await _tick_sleep(20)
+        await _tick_sleep(600)
 
 
 # Asosiy ishga tushirish
