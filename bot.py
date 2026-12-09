@@ -54,7 +54,9 @@ def check_password_match(entered: str, stored_hash_or_plain: str) -> bool:
     return stored == ent
 
 
-logging.basicConfig(level=logging.INFO)
+# Log hajmi ham Supabase limitiga kiradi: standart bo'yicha faqat
+# ogohlantirishlarni yozamiz. Batafsil kerak bo'lsa LOG_LEVEL=INFO qo'yiladi.
+logging.basicConfig(level=str(os.getenv("LOG_LEVEL", "WARNING")).upper())
 
 try:
     bot = Bot(token=config.BOT_TOKEN)
@@ -1739,18 +1741,23 @@ async def broadcast_homework(row: dict) -> int:
 async def hw_tick():
     """Bitta kuzatuv qadamini bajaradi (test qilinadigan mantiq)."""
     global _last_hw_seen
-    rows = supabase.table("homework").select("id, group_id, title, description, due_date").order("id").execute().data or []
+    # Trafikni kamaytirish: har safar butun jadvalni emas, faqat yangi
+    # qatorlarni o'qiymiz (id bo'yicha).
     if _last_hw_seen is None:
         # birinchi start: mavjud vazifalarni SPAM qilmaymiz
-        _last_hw_seen = rows[-1]["id"] if rows else 0
-        logging.info(f"homework watcher: {len(rows)} ta mavjud vazifa ko'rib chiqildi")
+        last = (supabase.table("homework").select("id").order("id", desc=True)
+                .limit(1).execute().data or [])
+        _last_hw_seen = int((last[0] or {}).get("id") or 0) if last else 0
+        logging.info(f"homework watcher: oxirgi id = {_last_hw_seen}")
         return 0
+    rows = (supabase.table("homework")
+            .select("id, group_id, title, description, due_date")
+            .gt("id", _last_hw_seen).order("id").execute().data or [])
     sent_total = 0
     for row in rows:
-        if row["id"] > _last_hw_seen:
-            sent_total += await broadcast_homework(row)
-            logging.info(f"homework #{row['id']} -> yangi vazifa yuborildi")
-            _last_hw_seen = row["id"]
+        sent_total += await broadcast_homework(row)
+        logging.info(f"homework #{row['id']} -> yangi vazifa yuborildi")
+        _last_hw_seen = row["id"]
     return sent_total
 
 
@@ -1767,7 +1774,7 @@ async def homework_watcher():
                 await asyncio.sleep(60)
             else:
                 logging.warning(f"homework watcher: {e}")
-        await asyncio.sleep(5)
+        await asyncio.sleep(20)
 
 
 # ============================================================
@@ -1784,7 +1791,7 @@ HW_REMINDER_HOUR = 19                        # muddatdan 1 kun oldin
 PAY_REMINDER_WEEKDAY = 4                     # Juma (dushanba = 0)
 PAY_REMINDER_HOUR = 0                        # 00:00
 MOCK_DEBT_REMINDER_HOUR = 8                   # har kuni 08:00
-REMINDER_TICK_SECONDS = 20
+REMINDER_TICK_SECONDS = 60
 
 # Shu jarayonda yuborilgan/belgilangan eslatma kalitlari (takror so'rov bo'lmasin)
 _reminder_sent: set = set()
@@ -2190,7 +2197,7 @@ async def voice_watcher():
             await voice_tick()
         except Exception as e:
             logging.warning(f"voice watcher: {e}")
-        await asyncio.sleep(5)
+        await asyncio.sleep(20)
 
 
 # ============================================================
@@ -2230,16 +2237,18 @@ _last_msg_seen = None
 async def grade_tick() -> int:
     """Yangi bahoni topib, o'quvchiga tezkor xabar yuboradi (test qilinadigan mantiq)."""
     global _last_grade_seen
-    rows = supabase.table("grades").select("id, student_id, grade, date").order("id").execute().data or []
     if _last_grade_seen is None:
         # birinchi start: mavjud baholarni SPAM qilmaymiz
-        _last_grade_seen = rows[-1]["id"] if rows else 0
-        logging.info(f"grades watcher: {len(rows)} ta mavjud baho ko'rib chiqildi")
+        last = (supabase.table("grades").select("id").order("id", desc=True)
+                .limit(1).execute().data or [])
+        _last_grade_seen = int((last[0] or {}).get("id") or 0) if last else 0
+        logging.info(f"grades watcher: oxirgi id = {_last_grade_seen}")
         return 0
+    # Faqat yangi baholar o'qiladi (butun jadval har 5 soniyada o'qilmaydi).
+    rows = (supabase.table("grades").select("id, student_id, grade, date")
+            .gt("id", _last_grade_seen).order("id").execute().data or [])
     sent = 0
     for row in rows:
-        if row["id"] <= _last_grade_seen:
-            continue
         _last_grade_seen = row["id"]  # qayta yuborilmaydi
         try:
             studs = supabase.table("students").select("id, telegram_chat_id").\
@@ -2262,22 +2271,24 @@ async def grades_watcher():
             await grade_tick()
         except Exception as e:
             logging.warning(f"grades watcher: {e}")
-        await asyncio.sleep(5)
+        await asyncio.sleep(20)
 
 
 async def message_tick() -> int:
     """Yangi chat xabarini qabul qiluvchiga tezkor xabar qiladi (test qilinadigan mantiq)."""
     global _last_msg_seen
-    rows = supabase.table("messages").select("id, student_id, sender, text").order("id").execute().data or []
     if _last_msg_seen is None:
         # birinchi start: mavjud xabarlarni SPAM qilmaymiz
-        _last_msg_seen = rows[-1]["id"] if rows else 0
-        logging.info(f"messages watcher: {len(rows)} ta mavjud xabar ko'rib chiqildi")
+        last = (supabase.table("messages").select("id").order("id", desc=True)
+                .limit(1).execute().data or [])
+        _last_msg_seen = int((last[0] or {}).get("id") or 0) if last else 0
+        logging.info(f"messages watcher: oxirgi id = {_last_msg_seen}")
         return 0
+    # Faqat yangi xabarlar o'qiladi (butun jadval har 5 soniyada o'qilmaydi).
+    rows = (supabase.table("messages").select("id, student_id, sender, text")
+            .gt("id", _last_msg_seen).order("id").execute().data or [])
     sent = 0
     for row in rows:
-        if row["id"] <= _last_msg_seen:
-            continue
         _last_msg_seen = row["id"]  # qayta yuborilmaydi
         sender = row.get("sender")
         text = str(row.get("text") or "")
@@ -2316,7 +2327,7 @@ async def messages_watcher():
             await message_tick()
         except Exception as e:
             logging.warning(f"messages watcher: {e}")
-        await asyncio.sleep(5)
+        await asyncio.sleep(20)
 
 
 # ============================================================
@@ -2583,7 +2594,7 @@ async def mock_tests_watcher():
             await mock_tests_tick()
         except Exception as e:
             logging.warning(f"mock tests watcher loop: {e}")
-        await asyncio.sleep(10)
+        await asyncio.sleep(30)
 
 
 _MOCK_ATTEMPTS_SEEN_KEY = "mock_attempts_seen"
@@ -2692,7 +2703,7 @@ async def mock_attempts_watcher():
             await mock_attempts_tick()
         except Exception as e:
             logging.warning(f"mock attempts watcher loop: {e}")
-        await asyncio.sleep(10)
+        await asyncio.sleep(30)
 
 
 # ============================================================
@@ -2810,7 +2821,7 @@ async def speaking_web_watcher():
             await speaking_web_tick()
         except Exception as e:
             logging.warning(f"speaking web watcher loop: {e}")
-        await asyncio.sleep(12)
+        await asyncio.sleep(30)
 
 
 # ============================================================
@@ -3384,7 +3395,7 @@ async def receipt_watcher():
             await receipt_tick()
         except Exception as e:
             logging.warning(f"receipt watcher loop: {e}")
-        await asyncio.sleep(6)
+        await asyncio.sleep(20)
 
 def _receipt_admin_targets(receipt: dict):
     """Chek yuborilgan barcha admin chatlari + kanal: [(chat_id, message_id), ...]."""
@@ -3786,7 +3797,7 @@ async def outbox_watcher():
             await outbox_tick()
         except Exception as e:
             logging.warning(f"outbox watcher loop error: {e}")
-        await asyncio.sleep(3)
+        await asyncio.sleep(10)
 
 
 # ============================================================
@@ -4119,7 +4130,7 @@ async def movie_subs_watcher():
             await movie_subs_tick()
         except Exception as e:
             logging.warning(f"movie subs watcher loop: {e}")
-        await asyncio.sleep(12)
+        await asyncio.sleep(60)
 
 
 # ============================================================
@@ -4278,7 +4289,7 @@ async def email_outbox_watcher():
             await email_outbox_tick()
         except Exception as e:
             logging.warning(f"email outbox watcher loop error: {e}")
-        await asyncio.sleep(5)
+        await asyncio.sleep(20)
 
 
 # Asosiy ishga tushirish

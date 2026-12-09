@@ -23,7 +23,7 @@
   var WATCH_NOTIFY_EVERY_SEC = 300;      /* har 5 daqiqa uzluksiz ko'rish */
   var SUBS_POLL_MS = 4000;
   var SUBS_POLL_TRIES = 450;             /* ~30 daqiqa: film transkripsiyasi uzoq davom etadi */
-  var PULL_TTL_MS = 15000;
+  var PULL_TTL_MS = 120000;   /* trafik kamayishi uchun: 2 daqiqada bir marta */
 
   var libClientCache = null;
   var libPullPromise = null;
