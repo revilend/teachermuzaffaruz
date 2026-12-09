@@ -25,3 +25,8 @@ android/.idea/
 
 # APK/AAB chiqimlari
 release/
+
+# Baza eksporti: shaxsiy ma'lumot va parollar (repo ochiq!)
+export/data/
+export/files/
+export/*.zip

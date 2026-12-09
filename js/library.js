@@ -65,8 +65,8 @@
     if (!window.supabase || typeof window.supabase.createClient !== 'function') return null;
     try {
       libClientCache = window.supabase.createClient(
-        window.SUPABASE_URL || 'https://mvjoeqyqaylfccqcnwwe.supabase.co',
-        window.SUPABASE_ANON_KEY || 'sb_publishable_PHMC_kfQfu5BLFgDOzHsjw_B0VO2xDI'
+        window.SUPABASE_URL || 'https://hhkynisjqyprptzqpujh.supabase.co',
+        window.SUPABASE_ANON_KEY || 'sb_publishable_HSTcPKXq2tu9q8dYBZ7Suw_-fAch55k'
       );
     } catch (e) { libClientCache = null; }
     return libClientCache;

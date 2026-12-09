@@ -33,7 +33,7 @@ ADMIN_IDS = _parse_admin_ids()   # Teacher Telegram IDs (bir nechta bo'lishi mum
 ADMIN_ID = ADMIN_IDS[0]          # asosiy (birinchi) admin — orqaga moslik uchun
 
 WEBAPP_URL = os.getenv("WEBAPP_URL", "https://teachermuzaffar.uz/")
-SUPABASE_URL = os.getenv("SUPABASE_URL", "https://mvjoeqyqaylfccqcnwwe.supabase.co")
+SUPABASE_URL = os.getenv("SUPABASE_URL", "https://hhkynisjqyprptzqpujh.supabase.co")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY", "sb_publishable_PHMC_kfQfu5BLFgDOzHsjw_B0VO2xDI")
 
 PAYMENTS_CHANNEL_ID = os.getenv("PAYMENTS_CHANNEL_ID", "")

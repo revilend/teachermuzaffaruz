@@ -2646,7 +2646,7 @@ check(typeof win.__cloud === 'object' && typeof win.__cloud.pullAll === 'functio
   'cloud: CloudSync moduli ulangan (pullAll/pushGrade)');
 check(typeof win.__cloud.sendMessage === 'function' && typeof win.__cloud.pushAttendance === 'function' && typeof win.__cloud.pushDebt === 'function',
   'cloud: messages/attendance/debt API mavjud');
-check(String(win.__cloud.url).indexOf('mvjoeqyqaylfccqcnwwe.supabase.co') >= 0, 'cloud: haqiqiy Supabase URL ulangan');
+check(String(win.__cloud.url).indexOf('hhkynisjqyprptzqpujh.supabase.co') >= 0, 'cloud: haqiqiy Supabase URL ulangan');
 check(win.__cloud.ready() === true, "cloud: stub klient ulangan — bulut rejimi ishlaydi");
 check(win.__cloud.messagesAvailable() === true, 'cloud: messages jadvali bulutda mavjud');
 
