@@ -100,6 +100,31 @@
   function libKvId(prefix) {
     return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   }
+  /* Boshqa loyihadan ko'chirilgan jadvalda `id` ustuni avtomatik to'ldirilmay
+     qolgan bo'lishi mumkin ("null value in column id ... not-null constraint").
+     Shunda keyingi id'ni o'zimiz berib qayta yozamiz. */
+  function libIdMissing(err) {
+    var m = String((err && (err.message || err.details || err)) || '');
+    return /null value in column "?id"? of relation/i.test(m) ||
+      (String((err && err.code) || '') === '23502' && /"id"/.test(m));
+  }
+  async function libNextRowId(c, table) {
+    try {
+      var r = await c.from(table).select('id').order('id', { ascending: false }).limit(1);
+      var first = r && !r.error && r.data && r.data[0];
+      if (first && first.id != null && isFinite(Number(first.id))) return Math.floor(Number(first.id)) + 1;
+    } catch (e) { /* pastdagi zaxira id ishlatiladi */ }
+    return Date.now();
+  }
+  async function libInsertRow(c, table, row) {
+    var res = await c.from(table).insert(row).select();
+    if (res && res.error && libIdMissing(res.error)) {
+      var withId = Object.assign({}, row);
+      withId.id = await libNextRowId(c, table);
+      res = await c.from(table).insert(withId).select();
+    }
+    return res;
+  }
   function libKvParse(row) {
     try { return JSON.parse(row && row.value ? row.value : 'null'); } catch (e) { return null; }
   }
@@ -740,9 +765,9 @@
         await libKvPut(c, KV.res + kid, rawRes);
         row = mapResource(rawRes);
       } else {
-        var res = await c.from('library_resources').insert({
+        var res = await libInsertRow(c, 'library_resources', {
           group_id: gdb, title: title, files: uploaded
-        }).select();
+        });
         if (res.error) throw res.error;
         row = mapResource((res.data && res.data[0]) || { id: 'local' + Date.now(), group_id: gdb, title: title, files: uploaded });
       }
@@ -935,11 +960,11 @@
           video_name: movieName,
           poster_url: posterUrl
         };
-        var res = await c.from('library_movies').insert(newRow).select();
+        var res = await libInsertRow(c, 'library_movies', newRow);
         /* poster_url ustuni hali qo'shilmagan bo'lsa (supabase-telegram.sql) — postersiz saqlanadi */
         if (res.error && /poster_url|PGRST204/i.test(String((res.error && res.error.message) || res.error))) {
           delete newRow.poster_url;
-          res = await c.from('library_movies').insert(newRow).select();
+          res = await libInsertRow(c, 'library_movies', newRow);
         }
         if (res.error) throw res.error;
         row = mapMovie((res.data && res.data[0]) || { id: 'local' + Date.now(), group_id: gdb, title: title, video_url: movieUrl });
@@ -954,9 +979,9 @@
           writeList(KEYS.cues, cuesMetaAll().filter(function (x) { return String(x.movieDbId) !== String(row.dbId); })
             .concat([mapCueMeta({ id: 'k' + row.dbId, movie_id: row.dbId, lang: 'manual', status: 'ready' })]));
         } else {
-          var cRes = await c.from('library_movie_cues').insert({
+          var cRes = await libInsertRow(c, 'library_movie_cues', {
             movie_id: row.dbId, lang: 'manual', status: 'ready', cues: cues
-          }).select();
+          });
           if (!cRes.error) {
             writeList(KEYS.cues, cuesMetaAll().concat([mapCueMeta(cRes.data[0])]));
           } else {
@@ -1335,10 +1360,10 @@
       /* Poster ham nusxaga ko'chadi — aks holda yangi guruh o'quvchilarida
          rasm ko'rinmay qoladi. */
       if (src.posterUrl) movieIns.poster_url = src.posterUrl;
-      var mres = await c.from('library_movies').insert(movieIns).select();
+      var mres = await libInsertRow(c, 'library_movies', movieIns);
       if (mres.error && movieIns.poster_url && /poster_url|PGRST204/i.test(String(mres.error.message || mres.error))) {
         delete movieIns.poster_url;
-        mres = await c.from('library_movies').insert(movieIns).select();
+        mres = await libInsertRow(c, 'library_movies', movieIns);
       }
       if (mres.error) throw mres.error;
       var movie = mapMovie((mres.data && mres.data[0]) || { id: 'local' + Date.now(), group_id: gdb,
@@ -1352,9 +1377,9 @@
       await libKvPut(c, KV.res + rid, rawR);
       return mapResource(rawR);
     }
-    var rres = await c.from('library_resources').insert({
+    var rres = await libInsertRow(c, 'library_resources', {
       group_id: gdb, title: src.title, files: src.files || [], created_at: nowIso
-    }).select();
+    });
     if (rres.error) throw rres.error;
     var resRow = mapResource((rres.data && rres.data[0]) || { id: 'local' + Date.now(), group_id: gdb,
       title: src.title, files: src.files || [], created_at: nowIso });
@@ -1379,9 +1404,9 @@
       var got = await c.from('library_movie_cues').select('*').eq('movie_id', fromDbId).limit(1);
       if (got.error || !got.data || !got.data[0]) return;
       var src = got.data[0];
-      var ins = await c.from('library_movie_cues').insert({
+      var ins = await libInsertRow(c, 'library_movie_cues', {
         movie_id: toDbId, lang: src.lang || '', status: src.status || 'ready', cues: src.cues || []
-      }).select();
+      });
       if (!ins.error && ins.data && ins.data[0]) writeList(KEYS.cues, cuesMetaAll().concat([mapCueMeta(ins.data[0])]));
     } catch (e) { /* subtitr ko'chirilmasa ham film ko'rinadi */ }
   }
@@ -2087,7 +2112,7 @@
         if (rec.dbId != null) {
           await c.from('library_movie_watch').update(payload).eq('id', rec.dbId);
         } else {
-          var res = await c.from('library_movie_watch').insert(payload).select();
+          var res = await libInsertRow(c, 'library_movie_watch', payload);
           if (!res.error && res.data && res.data[0]) {
             rec.dbId = res.data[0].id;
             writeList(KEYS.watch, watchAll());
@@ -2300,7 +2325,7 @@
         var existing = await c.from('library_movie_cues').select('*').eq('movie_id', movieDbId).limit(1);
         var row = existing.data && existing.data[0];
         if (!existing.error && !row) {
-          await c.from('library_movie_cues').insert({ movie_id: movieDbId, status: 'pending', lang: 'auto' });
+          await libInsertRow(c, 'library_movie_cues', { movie_id: movieDbId, status: 'pending', lang: 'auto' });
         } else if (row && row.status === 'failed') {
           /* Kalit keyin sozlangan bo'lsa — qayta urinish uchun qayta navbatga qo'yamiz */
           await c.from('library_movie_cues').update({
