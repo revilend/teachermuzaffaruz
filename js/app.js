@@ -437,7 +437,18 @@ async function uploadToFallbackStorage(file, path, name) {
   for (let i = 0; i < STORAGE_FALLBACK_BUCKETS.length; i++) {
     const bucket = STORAGE_FALLBACK_BUCKETS[i];
     try {
-      const res = await sb.storage.from(bucket).upload(path, file, opts);
+      let res = null;
+      /* Sust mobil tarmoqda bitta urinish "Failed to fetch" bilan tugashi mumkin —
+         ikkinchi urinish ko'p hollarda o'tadi. */
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          res = await sb.storage.from(bucket).upload(path, file, opts);
+          break;
+        } catch (eUpload) {
+          if (attempt === 0) { await new Promise(r => setTimeout(r, 800)); continue; }
+          throw eUpload;
+        }
+      }
       if (res && !res.error) {
         const pub = sb.storage.from(bucket).getPublicUrl(path);
         const url = pub && pub.data && pub.data.publicUrl ? String(pub.data.publicUrl) : '';
@@ -465,10 +476,15 @@ async function uploadFileToR2(file, folderPath) {
   fd.append('path', path);
   let res = null;
   let netErr = null;
-  try {
-    res = await fetch(R2_UPLOAD_URL, { method: 'POST', body: fd });
-  } catch (e) {
-    netErr = e;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      res = await fetch(R2_UPLOAD_URL, { method: 'POST', body: fd });
+      netErr = null;
+      break;
+    } catch (e) {
+      netErr = e;
+      if (attempt === 0) await new Promise(r => setTimeout(r, 800));
+    }
   }
   if (!netErr) {
     let data = null;
@@ -504,10 +520,19 @@ async function uploadFileToR2Only(file, folderPath) {
   fd.append('file', file);
   fd.append('path', path);
   let res = null;
-  try {
-    res = await fetch(R2_UPLOAD_URL, { method: 'POST', body: fd });
-  } catch (e) {
-    throw new Error('Cloudflare R2' + "ga ulanib bo'lmadi (tarmoq workers.dev'ni bloklagan bo'lishi mumkin): " + ((e && e.message) || 'Failed to fetch'));
+  let netErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      res = await fetch(R2_UPLOAD_URL, { method: 'POST', body: fd });
+      netErr = null;
+      break;
+    } catch (e) {
+      netErr = e;
+      if (attempt === 0) await new Promise(r => setTimeout(r, 800));
+    }
+  }
+  if (netErr) {
+    throw new Error('Cloudflare R2' + "ga ulanib bo'lmadi (tarmoq workers.dev'ni bloklagan bo'lishi mumkin): " + ((netErr && netErr.message) || 'Failed to fetch'));
   }
   let data = null;
   try { data = await res.json(); } catch (e) { data = null; }

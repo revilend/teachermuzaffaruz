@@ -4986,7 +4986,10 @@ await (async () => {
   check(/No submissions yet/.test(spEn), 'i18n EN: bo\'sh topshiriq holati');
   forceNav('submissions');
   check(/No submitted homework yet/.test(text()), 'i18n EN: yuklangan topshiriqlar bo\'sh holati');
-  check(/November 2026/.test(payEn), 'i18n EN: oy nomi inglizcha (November 2026)');
+  const nowEnMonths = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
+  const nowEnLabel = nowEnMonths[new Date().getMonth()] + ' ' + new Date().getFullYear();
+  check(payEn.indexOf(nowEnLabel) >= 0, 'i18n EN: oy nomi inglizcha (' + nowEnLabel + ')');
   forceNav('home');
   win.localStorage.setItem('app_lang', JSON.stringify('uz'));
 
