@@ -13138,7 +13138,7 @@ const MockSync = (function () {
     let changed = false;
     try {
       changed = !!await pullDefs() || changed;
-      const res = await client.from('mock_attempts').select('*').order('updated_at', { ascending: false }).limit(500);
+      const res = await client.from('mock_attempts').select('*').order('updated_at', { ascending: false }).limit(120);
       if (!res.error) changed = mergeAttempts(res.data) || changed;
       else if (tableMissing(res.error)) enabled = false;
     } catch (e) { /* lokal rejim */ }
