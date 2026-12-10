@@ -480,9 +480,11 @@ def _movie_new_token() -> str:
 
 
 def _movie_missing_table(err) -> bool:
+    """Faqat jadval haqiqatan yo'q bo'lsa True. Boshqa xatolar (ustun, NOT NULL)
+    o'z matni bilan ko'rsatiladi — aks holda xato sababi yashirin qoladi."""
     msg = str(err)
-    return ("PGRST205" in msg or MOVIE_TABLE in msg or MOVIE_VIEW_TABLE in msg
-            or "schema cache" in msg)
+    return ("PGRST205" in msg or "Could not find the table" in msg
+            or ("schema cache" in msg and "column" not in msg))
 
 
 def _movie_token_from_start(message: types.Message) -> str:
@@ -732,7 +734,7 @@ async def _movie_finish(message: types.Message, state: FSMContext, title: str) -
         logging.error(f"movie save: {e}")
         hint = ("Supabase'da jadvallar yo'q — loyihadagi <code>supabase-telegram.sql</code> "
                 "faylini SQL Editor'da Run qiling."
-                if _movie_missing_table(e) else "Keyinroq qayta urinib ko'ring.")
+                if _movie_missing_table(e) else f"Sabab: <code>{html.escape(str(e)[:200])}</code>")
         await message.answer(f"⛔ Saqlab bo'lmadi.\n{hint}", parse_mode="HTML")
         return
     kb = InlineKeyboardMarkup(inline_keyboard=[
