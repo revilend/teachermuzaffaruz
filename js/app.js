@@ -932,6 +932,22 @@ const CloudSync = (function () {
     }
   }
 
+  /* --- O'chirilgan yozuvlar "tombstone" ro'yxati ---
+     O'chirilgandan keyin kechikkan pull yoki realtime hodisasi eski nusxani
+     ro'yxatga qaytarib qo'ymasligi uchun id'lar eslab qolinadi. */
+  const goneSlots = Object.create(null);
+  const goneSubs = Object.create(null);
+  const GONE_TTL_MS = 30 * 60 * 1000;
+  function markGone(map, id) { if (id != null) map[String(id)] = Date.now(); }
+  function isGone(map, id) {
+    if (id == null) return false;
+    const at = map[String(id)];
+    if (!at) return false;
+    if (Date.now() - at > GONE_TTL_MS) { delete map[String(id)]; return false; }
+    return true;
+  }
+  function unmarkGone(map, id) { if (id != null) delete map[String(id)]; }
+
   /* --- Telegram speaking topshiriklari (speaking_submissions) --- */
   let hasTg = true;
   async function pullSpeaking() {
@@ -948,7 +964,7 @@ const CloudSync = (function () {
       if (missing(res.error)) hasTg = false;
       return;
     }
-    const list = res.data.map(function (r) {
+    const list = res.data.filter(function (r) { return !isGone(goneSubs, r.id); }).map(function (r) {
       return {
         id: 't' + r.id,
         dbId: r.id,
@@ -1042,9 +1058,21 @@ const CloudSync = (function () {
      Baholash bu funksiyani chaqirmaydi — video faqat ustoz "O'chirish"ni tasdiqlaganda o'chadi. */
   async function deleteSpeakingSubmission(dbId, mediaUrl) {
     const out = { fileDeleted: false, rowDeleted: false };
-    if (mediaUrl) out.fileDeleted = await deleteFileFromR2(mediaUrl);
-    if (!ready() || !hasTg || dbId == null) {
-      out.rowDeleted = dbId == null;
+    /* Faqat lokal yozuv: bulutda qatori yo'q, faylni o'chiramiz */
+    if (dbId == null) {
+      if (mediaUrl) out.fileDeleted = await deleteFileFromR2(mediaUrl);
+      out.rowDeleted = true;
+      return out;
+    }
+    /* Avval qator o'chadi (tez va ishonchli), keyin R2 fayli.
+       Tartib teskari bo'lsa, sekin fayl o'chirish paytida pull eski
+       yozuvni qaytarib qo'shib ulgurardi. */
+    markGone(goneSubs, dbId);
+    if (!ready() || !hasTg) {
+      if (mediaUrl) out.fileDeleted = await deleteFileFromR2(mediaUrl);
+      /* Bulut yo'q: lokal ro'yxatdan o'chgani yetarli */
+      out.rowDeleted = !ready();
+      if (!out.rowDeleted) unmarkGone(goneSubs, dbId);
       return out;
     }
     try {
@@ -1052,8 +1080,11 @@ const CloudSync = (function () {
       if (res.error && !missing(res.error)) throw res.error;
       out.rowDeleted = true;
     } catch (e) {
+      unmarkGone(goneSubs, dbId);
       console.warn('[cloud] speaking del:', (e && e.message) || e);
+      return out;
     }
+    if (mediaUrl) out.fileDeleted = await deleteFileFromR2(mediaUrl);
     return out;
   }
 
@@ -1080,15 +1111,9 @@ const CloudSync = (function () {
   let hasSettings = true;
   async function pullTeacherPassword() {
     if (!ready() || !hasSettings) return null;
-    try {
-      const res = await client.from('bot_settings')
-        .select('value').eq('key', 'teacher_password').limit(1);
-      if (res.error) {
-        if (missing(res.error)) hasSettings = false;
-        return null;
-      }
-      return res.data && res.data.length ? (res.data[0].value || null) : null;
-    } catch (e) { return null; }
+    const map = await getSettings(['teacher_password']);
+    if (!map) return null;
+    return map.teacher_password || null;
   }
 
   async function pushTeacherPassword(pass) {
@@ -1114,17 +1139,34 @@ const CloudSync = (function () {
     }
   }
 
-  /* --- bot_settings: umumiy kalit/qiymat (admin_email, admin_phone) --- */
-  async function getSetting(key) {
-    if (!ready() || !hasSettings || !key) return null;
+  /* --- bot_settings: bir nechta mayda kalit BITTA so'rovda ---
+     Ilgari har bir kalit alohida so'ralardi (profil ekrani = 4-6 so'rov).
+     Kesh YO'Q: qiymat har safar bulutdan olinadi, chunki bot ham
+     shu kalitlarni o'zgartiradi. */
+  async function getSettings(keys) {
+    if (!ready() || !hasSettings || !keys || !keys.length) return null;
     try {
-      const res = await client.from('bot_settings').select('value').eq('key', key).limit(1);
+      const res = await client.from('bot_settings').select('key, value').in('key', keys);
       if (res.error) {
         if (missing(res.error)) hasSettings = false;
         return null;
       }
-      return res.data && res.data.length ? (res.data[0].value || null) : null;
+      const map = {};
+      keys.forEach(function (k) { map[k] = null; });
+      /* Takroriy kalit bo'lsa BIRINCHI qator olinadi (eq+limit(1) bilan bir xil) */
+      (res.data || []).forEach(function (r) {
+        if (map[r.key] == null) map[r.key] = r.value;
+      });
+      return map;
     } catch (e) { return null; }
+  }
+
+  /* --- bot_settings: umumiy kalit/qiymat (admin_email, admin_phone) --- */
+  async function getSetting(key) {
+    if (!ready() || !hasSettings || !key) return null;
+    const map = await getSettings([key]);
+    if (!map) return null;
+    return map[key] == null ? null : map[key];
   }
 
   async function setSetting(key, value) {
@@ -1309,14 +1351,27 @@ const CloudSync = (function () {
       await fetchMessages(null);
       try { await pullSlots(null); } catch (e) { /* speaking_slots yo'q */ }
       try { await pullMonthlyFees(); } catch (e) { /* monthly_fees yo'q */ }
-      try { await pullSupportTeachers(); } catch (e) { /* support ro'yxati yo'q */ }
       try { await pullHomework(); } catch (e) { /* homework jadvali yo'q */ }
       try { await pullSubmissions(); } catch (e) { /* homework_submissions yo'q */ }
-      try { await pullCardSettings(); } catch (e) { /* bot_settings yo'q */ }
       try { await pullSpeaking(); } catch (e) { /* speaking_submissions yo'q */ }
-      /* Ustoz paroli — bot_settings ('teacher_password') dan o'qiladi */
+      /* bot_settings: support ro'yxati + to'lov kartasi + ustoz paroli
+         BITTA so'rovda o'qiladi (ilgari 3 ta alohida so'rov edi). */
       let teachPw = null;
-      try { teachPw = await pullTeacherPassword(); } catch (e) { /* bot_settings yo'q */ }
+      try {
+        const bs = await getSettings(['support_teachers', 'teacher_card_number',
+          'teacher_card_holder', 'teacher_password']);
+        if (bs) {
+          try {
+            const sl = bs.support_teachers ? JSON.parse(bs.support_teachers) : null;
+            if (Array.isArray(sl)) store.set(K.support, sl);
+          } catch (e) { /* buzuq JSON — eskisi qoladi */ }
+          const card = store.get(K.cardSettings, { number: '', holder: '' });
+          card.number = bs.teacher_card_number || '';
+          card.holder = bs.teacher_card_holder || '';
+          store.set(K.cardSettings, card);
+          teachPw = bs.teacher_password || null;
+        }
+      } catch (e) { /* bot_settings yo'q */ }
       next[TEACHER_LOGIN].password = teachPw || TEACHER_PASSWORD;
       persistAccounts();
       return true;
@@ -2650,7 +2705,7 @@ const CloudSync = (function () {
       if (studentDbId != null) q = q.eq('student_id', studentDbId);
       const res = await q;
       if (res.error) { if (missing(res.error)) hasSlots = false; return; }
-      const list = (res.data || []).map(function (r) {
+      const list = (res.data || []).filter(function (r) { return !isGone(goneSlots, r.id); }).map(function (r) {
         const st = getStudents().filter(function (x) { return x.dbId === r.student_id; })[0];
         return {
           id: 'sp' + r.id,
@@ -2682,9 +2737,14 @@ const CloudSync = (function () {
       if (x.dbId == null) {
         const res = await client.from('speaking_slots').insert(payload).select();
         if (res.error) throw res.error;
+        const newId = res.data && res.data[0] ? res.data[0].id : null;
         const list = getSpeaking();
         const t = list.filter(function (y) { return y.id === x.id; })[0];
-        if (t && res.data && res.data[0]) { t.dbId = res.data[0].id; store.set(K.speaking, list); }
+        if (t && newId != null) { t.dbId = newId; store.set(K.speaking, list); }
+        /* Slot yozilish paytida o'chirilgan bo'lsa — bulutda qolib ketmasin */
+        if (newId != null && !t) {
+          try { await client.from('speaking_slots').delete().eq('id', newId); } catch (e) { /* ixtiyoriy */ }
+        }
       } else {
         const res = await client.from('speaking_slots').update(payload).eq('id', x.dbId);
         if (res.error) throw res.error;
@@ -2696,11 +2756,19 @@ const CloudSync = (function () {
   }
 
   async function deleteSlot(dbId) {
-    if (!ready() || !hasSlots || dbId == null) return;
+    if (dbId == null) return true;
+    /* Pull/realtime eski nusxani qaytarmasin */
+    markGone(goneSlots, dbId);
+    if (!ready() || !hasSlots) return !ready();
     try {
       const res = await client.from('speaking_slots').delete().eq('id', dbId);
-      if (res.error) throw res.error;
-    } catch (e) { console.warn('[cloud] slot del:', (e && e.message) || e); }
+      if (res.error && !missing(res.error)) throw res.error;
+      return true;
+    } catch (e) {
+      unmarkGone(goneSlots, dbId);
+      console.warn('[cloud] slot del:', (e && e.message) || e);
+      return false;
+    }
   }
 
   return {
@@ -2750,7 +2818,8 @@ const CloudSync = (function () {
     pullSlots: pullSlots,
     pushSlot: pushSlot,
     deleteSlot: deleteSlot,
-    pullTeacherPassword: pullTeacherPassword,
+    isDeletedSpeaking: function (id) { return isGone(goneSubs, id); },
+    pullTeacherPassword: pullTeacherPassword, getSettings: getSettings,
     pushTeacherPassword: pushTeacherPassword,
     pullSupportTeachers: pullSupportTeachers,
     pushSupportTeachers: pushSupportTeachers,
@@ -2803,20 +2872,14 @@ const CloudSync = (function () {
 
   /* --- To'lov kartasi sozlamalari (bot_settings) --- */
   async function pullCardSettings() {
-    if (!ready()) return store.get(K.cardSettings, { number: '', holder: '' });
-    try {
-      const res = await client.from('bot_settings').select('key, value').in('key', ['teacher_card_number', 'teacher_card_holder']);
-      if (res.error) return store.get(K.cardSettings, { number: '', holder: '' });
-      const cur = store.get(K.cardSettings, { number: '', holder: '' });
-      (res.data || []).forEach(r => {
-        if (r.key === 'teacher_card_number') cur.number = r.value || '';
-        if (r.key === 'teacher_card_holder') cur.holder = r.value || '';
-      });
-      store.set(K.cardSettings, cur);
-      return cur;
-    } catch (e) {
-      return store.get(K.cardSettings, { number: '', holder: '' });
-    }
+    const cur = store.get(K.cardSettings, { number: '', holder: '' });
+    if (!ready()) return cur;
+    const map = await getSettings(['teacher_card_number', 'teacher_card_holder']);
+    if (!map) return cur;
+    cur.number = map.teacher_card_number || '';
+    cur.holder = map.teacher_card_holder || '';
+    store.set(K.cardSettings, cur);
+    return cur;
   }
 
   async function saveCardSettings(number, holder) {
@@ -3117,14 +3180,16 @@ const Sessions = {
     return rows;
   },
 
-  /* Har 30 soniyada: joriy qurilma seansda bormi? O'chirilgan bo'lsa — majburiy chiqish */
+  /* Har 2 daqiqada: joriy qurilma seansda bormi? O'chirilgan bo'lsa — majburiy chiqish.
+     Ilgari 30 soniyada 2 so'rov (tekshirish + yangilash) ketardi. Endi faqat
+     tekshirish, 2 daqiqada bir marta; faollikni `touch` alohida yangilaydi. */
   check: async function () {
     const u = currentUser();
     if (!u || !this.enabled()) return true;
+    if (document.hidden) return true;
     const id = getSessionId();
     const exists = await CloudSync.sessionExists(id);
     if (exists === false) { forcedLogout(); return false; }
-    CloudSync.touchSession(id);
     return true;
   },
 
@@ -3508,6 +3573,8 @@ let mockLiveSince = 0;
    har safar faqat oxirgi o'zgargan yozuvlar so'raladi, butun jadval emas. */
 function mockLiveTick() {
   if (!currentUser() || !MockSync.ready() || state.screen !== 'mock') return;
+  /* Ekran ko'rinmayotgan bo'lsa so'rov yubormaymiz (egress kamayadi) */
+  if (document.hidden) return;
   const now = Date.now();
   /* 60 soniya zaxira: server va qurilma soati biroz farq qilsa ham o'tkazib yubormaymiz */
   const since = new Date((mockLiveSince || now - 300000) - 60000).toISOString();
@@ -3525,7 +3592,9 @@ function mockLiveStart() {
   if (mockLiveTimer) return;
   mockLiveSince = Date.now();
   mockLiveTick();
-  mockLiveTimer = setInterval(mockLiveTick, 2000);
+  /* Zaxira poll 15 soniyada bir (ilgari 2 soniya edi): realtime o'zgarishni
+     darhol beradi, poll faqat zaxira. So'rov soni ~7 baravar kamaydi. */
+  mockLiveTimer = setInterval(mockLiveTick, 15000);
 }
 function mockLiveStop() {
   if (mockLiveTimer) { clearInterval(mockLiveTimer); mockLiveTimer = null; }
@@ -3537,6 +3606,7 @@ let studentMockSince = 0;
 function studentMockTick() {
   const st = linkedStudent();
   if (!st || state.studentView !== 'mock' || !MockSync.ready()) return;
+  if (document.hidden) return;
   const now = Date.now();
   const since = new Date((studentMockSince || now - 300000) - 60000).toISOString();
   studentMockSince = now;
@@ -3551,7 +3621,7 @@ function studentMockLiveStart() {
   if (studentMockTimer) return;
   studentMockSince = Date.now();
   studentMockTick();
-  studentMockTimer = setInterval(studentMockTick, 2000);
+  studentMockTimer = setInterval(studentMockTick, 15000);
 }
 function studentMockLiveStop() {
   if (studentMockTimer) { clearInterval(studentMockTimer); studentMockTimer = null; }
@@ -3825,6 +3895,8 @@ function onCloudNotifChange(table, row, old) {
   }
 
   if (table === 'speaking_submissions') {
+    /* O'chirilgan yozuv uchun kechikkan hodisa — karta qaytib chiqmasin */
+    if (row && row.id != null && CloudSync.isDeletedSpeaking && CloudSync.isDeletedSpeaking(row.id)) return;
     /* --- Jonli INBOX (zero refresh):
        INSERT → yangi topshirik karta darhol INBOX boshiga chiqadi;
        UPDATE (baholangan) → karta INBOXdan silliq chiqib ketadi. --- */
@@ -10736,6 +10808,8 @@ function doDeleteSpeaking(tid) {
   CloudSync.deleteSpeakingSubmission(sub.dbId, sub.mediaUrl).then(function (r) {
     if (!r || !r.rowDeleted) {
       toast("Video bazadan o'chmadi — qayta urinib ko'ring", 'error');
+      /* Karta joyida qolsin: bazadagi nusxa bilan ro'yxatni tenglashtiramiz */
+      CloudSync.pullSpeaking().then(render).catch(function () {});
       return;
     }
     toast(r.fileDeleted || !sub.mediaUrl ? "Video o'chirildi" : "Baza yozuvi o'chirildi, R2 fayli o'chmadi");
@@ -11955,14 +12029,16 @@ async function ensureAdminContacts() {
   if (!isTeacher() || adminContacts.busy) return;
   adminContacts.busy = true;
   if (!adminContacts.loaded) {
-    const email = await CloudSync.getSetting('admin_email');
-    const phone = await CloudSync.getSetting('admin_phone');
-    adminContacts.email = email || '';
-    adminContacts.phone = phone || '';
+    /* Ikki kalit bitta so'rovda o'qiladi */
+    const map = await CloudSync.getSettings(['admin_email', 'admin_phone']);
+    adminContacts.email = (map && map.admin_email) || '';
+    adminContacts.phone = (map && map.admin_phone) || '';
     adminContacts.loaded = true;
   }
-  const verRaw = await CloudSync.getSetting('admin_email_verified');
-  const trustedRaw = await CloudSync.getSetting('trusted_devices');
+  /* Ikki kalit bitta so'rovda o'qiladi */
+  const map = await CloudSync.getSettings(['admin_email_verified', 'trusted_devices']);
+  const verRaw = map ? map.admin_email_verified : null;
+  const trustedRaw = map ? map.trusted_devices : null;
   const verified = String(verRaw || '').trim().toLowerCase() === 'true';
   const list = parseTrustedList(trustedRaw);
   const changed = (verified !== adminContacts.verified) || (list.length !== adminTrusted.list.length);
@@ -16661,9 +16737,19 @@ document.addEventListener('click', function (e) {
       const id = btn.getAttribute('data-id');
       const cur = getSpeaking().filter(x => x.id === id)[0];
       store.set(K.speaking, getSpeaking().filter(x => x.id !== id));
-      if (cur && cur.dbId != null) CloudSync.deleteSlot(cur.dbId);
       render();
-      toast("Slot o'chirildi");
+      if (!cur || cur.dbId == null) { toast("Slot o'chirildi"); return; }
+      /* Bulutdagi qator o'chganini tekshiramiz — o'chmasa, ro'yxat qaytadi */
+      Promise.resolve(CloudSync.deleteSlot(cur.dbId)).then(function (ok) {
+        if (ok === false) {
+          toast("Slot bulutdan o'chmadi — qayta urinib ko'ring", 'error');
+          CloudSync.pullSlots(null).then(render).catch(function () {});
+          return;
+        }
+        toast("Slot o'chirildi");
+      }).catch(function () {
+        toast("Slot o'chirishda xatolik", 'error');
+      });
     },
     'toggle-theme': toggleTheme,
     'toggle-lang': toggleLang,
@@ -16784,8 +16870,9 @@ $('#modal-overlay').addEventListener('click', function (e) {
   Sessions.check();
   if (!window.__etSessionGuard) {
     window.__etSessionGuard = setInterval(function () {
-      if (currentUser()) Sessions.check();
-    }, 30000);
+      if (!currentUser() || document.hidden) return;
+      Sessions.check();
+    }, 120000);
   }
   /* Harakat -> oxirgi faoliyat (kamida 60 soniyada bir marta yangilanadi) */
   let lastPresenceTouch = 0;

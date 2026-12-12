@@ -322,6 +322,10 @@ select public.et_add_col('homework_submissions', 'updated_at', 'timestamptz not 
 -- Speaking slotlari
 select public.et_add_col('speaking_slots', 'student_id', 'bigint references public.students (id) on delete set null');
 select public.et_add_col('speaking_slots', 'score', 'smallint check (score between 1 and 10)');
+-- Sayt ishlatadigan ustunlar (eski bazada day/time/note edi)
+select public.et_add_col('speaking_slots', 'date', 'date');
+select public.et_add_col('speaking_slots', 'start_time', 'text');
+select public.et_add_col('speaking_slots', 'end_time', 'text');
 
 -- To'lov cheklari
 select public.et_add_col('payment_receipts', 'note', 'text');

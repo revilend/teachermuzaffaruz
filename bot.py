@@ -65,7 +65,7 @@ QUIET_SLEEP_SECONDS = int(os.getenv("QUIET_SLEEP_SECONDS", "1800") or 1800)
 # Kuzatuvchilar tanaffusini umumiy sekinlashtirish koeffitsiyenti.
 # 1 = avvalgidek; 2 = har tick 2 baravar kam (trafik ~2 baravar kam).
 # Kodni o'zgartirmasdan Render'dagi env bilan sozlanadi.
-TICK_SLOWDOWN = max(1, min(10, int(os.getenv("TICK_SLOWDOWN", "1") or 1)))
+TICK_SLOWDOWN = max(1, min(10, int(os.getenv("TICK_SLOWDOWN", "2") or 2)))
 
 # ============================================================
 # Fon kuzatuvchilar faqat kerakli paytda ishlaydi.
