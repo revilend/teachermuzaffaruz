@@ -4772,6 +4772,8 @@ Object.assign(I18N_EN, {
   'Javoblar': 'Answers',
   'Qism nomi': 'Part title',
   'Matnni kiriting': 'Enter the passage',
+  'Matn (rasm bo‘lsa ixtiyoriy)': 'Text (optional if there is an image)',
+  'Rasm qo‘shsangiz, matn yozish shart emas.': 'If you add an image, the text is not required.',
   'Savol matni': 'Question text',
   'variant': 'option',
   'Savol qo‘shish': 'Add question',
@@ -14838,7 +14840,8 @@ function mockBuilderBodyHTML(def, c, step) {
           <div class="mock-build-part-head"><b>${esc(head)}</b>
             <span class="mock-build-part-tools">${mockBRemove('mock-b-del-part', String(i))}</span></div>
           ${mockBInput(base + '.title', t('Qism nomi'))}
-          ${mockBTextarea(base + '.passage', 6, t('Matnni kiriting'))}
+          ${mockBTextarea(base + '.passage', 6, mockBGet(base + '.imageUrl') ? t('Matn (rasm bo‘lsa ixtiyoriy)') : t('Matnni kiriting'))}
+          <div class="muted small mock-answer-hint">${t('Rasm qo‘shsangiz, matn yozish shart emas.')}</div>
           <label class="mock-field-label">${t('Rasm (ixtiyoriy)')}</label>
           <div class="mock-file-row">
             <input type="file" accept="image/*" data-mb-file="${esc(base + '.imageUrl')}" data-mb-name="${esc(base + '.imageName')}" data-mb-folder="mock/images" />
