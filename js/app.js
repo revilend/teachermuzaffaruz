@@ -12880,6 +12880,8 @@ function mockNormalizeDef(def) {
         title: mockPartTitle(p.title, i),
         cefr: String(p.cefr || out.cefr || '').trim().toUpperCase(),
         passage: String(p.passage || '').trim(),
+        imageUrl: String(p.imageUrl || '').trim(),
+        imageName: String(p.imageName || '').trim(),
         questions: (Array.isArray(p.questions) ? p.questions : []).map(mockNormalizeQuestion)
       };
     });
@@ -13452,7 +13454,7 @@ function mockRunHeadHTML(c, step) {
 function mockRunSections(def) {
   if (def.category === 'reading') {
     return (def.parts || []).map(function (p, i) {
-      return { id: p.id, title: mockPartTitle(p.title, i), cefr: p.cefr, passage: p.passage, instruction: '', imageUrl: '', audioUrl: '', questions: p.questions || [] };
+      return { id: p.id, title: mockPartTitle(p.title, i), cefr: p.cefr, passage: p.passage, instruction: '', imageUrl: p.imageUrl || '', audioUrl: '', questions: p.questions || [] };
     });
   }
   if (def.category === 'listening') {
@@ -14627,12 +14629,15 @@ function mockNewQuestion(cefr) {
   return { id: mockNewId('q'), type: 'mcq', text: '', cefr: cefr || '', opts: ['', '', ''], ans: 0, answer: '', izoh: '' };
 }
 function mockQuestionValid(q) {
-  if (!q || !String(q.text || '').trim()) return false;
+  if (!q) return false;
+  /* Yozma javobda savol matni ixtiyoriy: savol va javob matn ichida bo'lishi
+     mumkin, o'quvchi faqat raqam bo'yicha javob yozadi. */
   if (q.type === 'written') return !!String(q.answer || '').trim();
+  if (!String(q.text || '').trim()) return false;
   return (Array.isArray(q.opts) ? q.opts : []).filter(function (o) { return String(o == null ? '' : o).trim(); }).length >= 2;
 }
 function mockNewPart(index, cefr) {
-  return { id: mockNewId('p'), title: 'Passage ' + (index + 1), cefr: cefr || 'B1', passage: '', questions: [mockNewQuestion(cefr || 'B1')] };
+  return { id: mockNewId('p'), title: 'Passage ' + (index + 1), cefr: cefr || 'B1', passage: '', imageUrl: '', imageName: '', questions: [mockNewQuestion(cefr || 'B1')] };
 }
 function mockNewTask(index, cefr) {
   return { id: mockNewId('tk'), title: 'Task ' + (index + 1), cefr: cefr || 'B1', instruction: '', audioUrl: '', audioName: '', imageUrl: '', imageName: '', questions: [mockNewQuestion(cefr || 'B1')] };
@@ -14759,6 +14764,7 @@ function mockBQFields(base, q, idx) {
       <button type="button" class="btn btn-xs ghost mock-danger" data-act="mock-b-del-q" data-path="${esc(parent)}" data-idx="${idx}">${ico('trash', 12)}</button>
     </div>
     ${mockBTextarea(base + '.text', 3, t('Savol matni'))}
+    ${written ? `<div class="muted small mock-answer-hint">${t('Savol matni ixtiyoriy. Bo‘sh qoldirsangiz, o‘quvchi faqat raqam bo‘yicha javob yozadi.')}</div>` : ''}
     ${written
       ? `<label class="mock-field-label">${t('To‘g‘ri javob (so‘z, son yoki gap)')}</label>
         ${mockBInput(base + '.answer', t('Masalan: 25 | twenty five'))}
@@ -14833,6 +14839,12 @@ function mockBuilderBodyHTML(def, c, step) {
             <span class="mock-build-part-tools">${mockBRemove('mock-b-del-part', String(i))}</span></div>
           ${mockBInput(base + '.title', t('Qism nomi'))}
           ${mockBTextarea(base + '.passage', 6, t('Matnni kiriting'))}
+          <label class="mock-field-label">${t('Rasm (ixtiyoriy)')}</label>
+          <div class="mock-file-row">
+            <input type="file" accept="image/*" data-mb-file="${esc(base + '.imageUrl')}" data-mb-name="${esc(base + '.imageName')}" data-mb-folder="mock/images" />
+            ${mockBGet(base + '.imageUrl') ? `<img class="mock-q-img mock-builder-img" src="${esc(mockBGet(base + '.imageUrl'))}" alt="" />
+              <button type="button" class="btn btn-xs ghost" data-act="mock-b-file-clear" data-path="${esc(base + '.imageUrl')}">${ico('trash', 12)}</button>` : `<span class="muted small">${t('Rasm tanlanmagan')}</span>`}
+          </div>
         </div>`;
       }
       if (step === 'questions') {
