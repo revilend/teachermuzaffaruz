@@ -2474,15 +2474,18 @@ check(/function speakFaceSignals/.test(appJs) && /hRatio/.test(appJs) &&
       /blinkGrace/.test(appJs) &&
       /SPEAK_BLINK_GRACE_MS/.test(appJs),
   "speaking: chap/o'ng qarash kuchaytirilgan (iris + In/Out blendshape), qisqa ko'z yumish ogohlantirmaydi");
-check(/SPEAK_IRIS_Y_MAX\s*=\s*1\.05/.test(appJs) &&
+check(/SPEAK_IRIS_Y_MAX\s*=\s*0\.92/.test(appJs) &&
       /SPEAK_IRIS_Y_MIN\s*=\s*0\.22/.test(appJs) &&
-      /SPEAK_GAZE_DOWN_SCORE\s*=\s*0\.85/.test(appJs) &&
+      /SPEAK_GAZE_DOWN_SCORE\s*=\s*0\.55/.test(appJs) &&
       /\/Down\/\.test\(k\)\)\s*return sc >= SPEAK_GAZE_DOWN_SCORE/.test(appJs),
-  "speaking: ekranga (pastga) qarash ruxsat etilgan, tepaga nazorat qat'iy qolgan");
-check(/SPEAK_PITCH_MAX\s*=\s*0\.80/.test(appJs) &&
+  "speaking: ekranga (pastga) qarash ruxsat etilgan, ekrandan tashqari nazoratda");
+check(/SPEAK_PITCH_MAX\s*=\s*0\.62/.test(appJs) &&
       /id="speak-rec-q-img"/.test(appJs) &&
       /#speak-rec-q-img/.test(appJs),
   "speaking: savol va rasm yozuv paytida ekranda ko'rinadi");
+check(/const sq = speakRec\.session \? speakSessionQ\(\) : null;\s*\n\s*speakRec\.limitSec = sq \? mockSpeakSec\(sq\)/.test(appJs) &&
+      /if \(mockSpeakSec\(speakSessionQ\(\)\)\) return;/.test(appJs),
+  'mock speaking: vaqt sessiya savolidan olinadi va vaqt tugagach avtomatik keyingi savolga o‘tadi');
 check(/SPEAK_RETURN_MS\s*=\s*3000/.test(appJs) &&
       /function speakCountdownText/.test(appJs) &&
       /function speakWarnText/.test(appJs) &&

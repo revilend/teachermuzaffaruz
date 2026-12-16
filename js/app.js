@@ -9632,18 +9632,18 @@ const SPEAK_GAZE_SCORE = 0.42;
 const SPEAK_YAW_MAX = 0.17;
 const SPEAK_PITCH_MIN = 0.05;
 /* Pastga (ekranga) qarash uchun ruxsat: o'quvchi savol va rasmni ekranda o'qiydi.
-   Bosh egilib ekranga qarashi mumkin, lekin yon/tepa va juda chuqur pastga qarash nazoratda qoladi. */
-const SPEAK_PITCH_MAX = 0.80;
+   Ekrandan tashqariga (yon, tepa, chuqur pastga) qarash qat'iy nazoratda qoladi. */
+const SPEAK_PITCH_MAX = 0.62;
 /* Chap/o'ng qarash nazorati kuchaytirilgan: iris markazi ko'z o'rtasidan
    ozgina siljishi bilan ushlanadi, ikkala ko'z bir tomonga ketishi shart. */
 const SPEAK_IRIS_X_MAX = 0.13;
 const SPEAK_IRIS_X_STRONG = 0.21;
 const SPEAK_GAZE_SIDE_SCORE = 0.36;
 const SPEAK_IRIS_Y_MIN = 0.22;
-/* Pastga qarash — ekrandagi savol/rasmni o'qish uchun ruxsat etilgan. Tepa va yon qarash
-   qat'iy nazoratda qoladi; faqat juda chuqur pastga (ekrandan tashqari) qarash ushlanadi. */
-const SPEAK_IRIS_Y_MAX = 1.05;
-const SPEAK_GAZE_DOWN_SCORE = 0.85;
+/* Pastga qarash — faqat telefon ekranidagi savol/rasmni o'qish uchun ruxsat etilgan.
+   Tepa, yon va ekrandan tashqari pastga qarash qat'iy nazoratda qoladi. */
+const SPEAK_IRIS_Y_MAX = 0.92;
+const SPEAK_GAZE_DOWN_SCORE = 0.55;
 let speakRec = null;
 let speakLandmarkerPromise = null;
 
@@ -9742,9 +9742,9 @@ function speakSessionPaintQ() {
     if (src) { img.src = src; img.hidden = false; }
     else { img.removeAttribute('src'); img.hidden = true; }
   }
-  /* Vaqt belgilanmagan savolni o‘quvchi o‘zi yakunlay oladi */
+  /* «Savolni yakunlash» faqat vaqti belgilanmagan savol yozilayotganda ko‘rinadi */
   const next = speakRecQ('#speak-rec-next');
-  if (next) next.hidden = !(q && !mockSpeakSec(q));
+  if (next) next.hidden = true;
 }
 function speakSessionTimerStart() {
   const s = speakRec && speakRec.session;
@@ -9900,6 +9900,8 @@ function speakSessionPause() {
   const limitNote = speakRecQ('#speak-rec-limit-note');
   if (limitBox) limitBox.hidden = true;
   if (limitNote) limitNote.hidden = true;
+  const nextBtn = speakRecQ('#speak-rec-next');
+  if (nextBtn) nextBtn.hidden = true;
   speakRecWarn(false);
   speakRecRing('good');
   speakRecStatus(t('Savol yakunlandi — pauza'), 'prep');
@@ -9910,6 +9912,8 @@ async function speakSessionSave(blob, metrics) {
   const s = speakRec && speakRec.session;
   if (!s) return;
   s.phase = 'saving';
+  const nextBtn = speakRecQ('#speak-rec-next');
+  if (nextBtn) nextBtn.hidden = true;
   speakRecStatus(t('Video saqlanmoqda...'), 'rec');
   const st = linkedStudent();
   const q = speakSessionQ();
@@ -10315,6 +10319,17 @@ function runSpeakDetection() {
       ? t("Kameraga qarab turing — yuz va ko'zlar ko'rinsin")
       : t('Tayyor — yozishni boshlashingiz mumkin'), awayNow ? 'warn' : '');
   }
+  /* Yozuv paytida ogohlantirish yuqoridagi status qatorida ham ko‘rinadi (telefonda ro‘yxatdan pastda qolmasin) */
+  if (speakRec.mode === 'recording') {
+    if (awayNow || warningActive) {
+      const left = speakRec.awayDeadline ? Math.max(0, speakRec.awayDeadline - now) : 0;
+      speakRecStatus(speakRec.awayDeadline
+        ? speakWarnText(speakRec.lookAwayCount || 1, left)
+        : t('Kameraga qarang!'), 'error');
+    } else {
+      speakRecStatus(t('Yozib olinmoqda...'), 'rec');
+    }
+  }
   const startBtn = speakRecQ('[data-act="speak-rec-start"]');
   if (startBtn && speakRec.mode === 'ready') startBtn.disabled = awayNow;
 }
@@ -10368,8 +10383,11 @@ function startSpeakRecording() {
   speakRec.awayDeadline = 0;
   speakRec.invalidReason = '';
   speakRec.invalidated = false;
-  /* Mock savolining vaqti: teskari sanoq va to‘xtatishni bloklash */
-  speakRec.limitSec = Math.max(0, Math.round(Number(speakRec.mock && speakRec.mock.limitSec) || 0));
+  /* Mock savolining vaqti: teskari sanoq va to‘xtatishni bloklash.
+     Sessionda vaqt joriy savoldan olinadi — vaqt tugagach keyingi savolga avtomatik o‘tiladi. */
+  const sq = speakRec.session ? speakSessionQ() : null;
+  speakRec.limitSec = sq ? mockSpeakSec(sq)
+    : Math.max(0, Math.round(Number(speakRec.mock && speakRec.mock.limitSec) || 0));
   speakRec.limitUntil = speakRec.limitSec ? Date.now() + speakRec.limitSec * 1000 : 0;
   const limitBox = speakRecQ('#speak-rec-limit');
   const limitNote = speakRecQ('#speak-rec-limit-note');
@@ -16546,6 +16564,8 @@ document.addEventListener('click', function (e) {
     },
     'speak-rec-next': function () {
       if (!speakRec || !speakRec.session) return;
+      /* Vaqti belgilangan savolni faqat vaqt tugagach avtomatik yakunlaymiz */
+      if (mockSpeakSec(speakSessionQ())) return;
       speakRec.limitUntil = 0;
       stopSpeakRecording();
     },
