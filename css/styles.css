@@ -3985,6 +3985,7 @@ html[data-copy-guard="student"] video {
   display: inline-flex; align-items: center; justify-content: center;
 }
 .mock-speak-plan-q { font-weight: 700; line-height: 1.4; word-break: break-word; }
+.mock-speak-plan-times { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .mock-speak-plan-t { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11.5px; }
 .mock-speak-plan-t b { color: var(--text); font-variant-numeric: tabular-nums; }
 html[data-theme="dark"] .mock-speak-plan-row { background: rgba(129, 140, 248, 0.12); border-color: rgba(129, 140, 248, 0.26); }

@@ -13588,9 +13588,11 @@ function mockSpeakPlanHTML(qs) {
     const speak = mockSpeakSec(q);
     return `<div class="mock-speak-plan-row">
       <span class="mock-speak-plan-num">${i + 1}</span>
-      <span class="mock-speak-plan-q">${esc(q.text || '')}</span>
-      <span class="mock-speak-plan-t">${ico('clock', 12)} ${t('Tayyorlanish')}: <b>${prep ? mockFmtClock(prep) : '—'}</b></span>
-      <span class="mock-speak-plan-t">${ico('mic', 12)} ${t('Gapirish')}: <b>${speak ? mockFmtClock(speak) : t('cheklanmagan')}</b></span>
+      <span class="mock-speak-plan-q">${t('Savol')} ${i + 1}</span>
+      <div class="mock-speak-plan-times">
+        <span class="mock-speak-plan-t">${ico('clock', 12)} ${t('Tayyorlanish')}: <b>${prep ? mockFmtClock(prep) : '—'}</b></span>
+        <span class="mock-speak-plan-t">${ico('mic', 12)} ${t('Gapirish')}: <b>${speak ? mockFmtClock(speak) : t('cheklanmagan')}</b></span>
+      </div>
     </div>`;
   }).join('')}</div>`;
 }

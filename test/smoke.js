@@ -1639,6 +1639,8 @@ check(!!spDef && spDef.questions[0].timeMin === 1 && spDef.questions[0].timeSec 
   'mock speaking: har bir savolning tayyorlanish va gapirish vaqti alohida saqlanadi');
 click('[data-act="mock-start"][data-id="md_speak"]');
 check(qa('.mock-speak-plan-row').length === 4, 'mock speaking: 4 savol rejasi ko‘rinadi');
+check(!spDef.questions[0].text || !q('.mock-speak-plan').textContent.includes(spDef.questions[0].text),
+  'mock speaking: rejada savol matni ko‘rinmaydi (faqat eslatmalar)');
 check(text().includes('Tayyorlanish') && text().includes('00:15') && text().includes('01:00'),
   'mock speaking: rejada tayyorlanish (00:15) va gapirish (01:00) vaqtlari ko‘rinadi');
 check(!!q('[data-act="mock-speak-begin"]') && !!q('.mock-speak-intro'),
