@@ -1655,6 +1655,14 @@ check(!!gameSaved && gameSaved.score === 2 && gameSaved.total === 6 &&
   gameSaved.gameStats && gameSaved.gameStats.matchMistakes === 1 && gameSaved.gameStats.writeMistakes === 3 &&
   Number.isFinite(gameSaved.durationSec) && gameSaved.durationSec >= 1,
   'mock vocabulary game: natija o‘qituvchi juftliklari bo‘yicha saqlanadi (2/6, xatolar sanaladi)');
+check(await untilLib(() => (cloudStub.db.telegram_outbox || []).some(r =>
+  String(r.chat_id) === '0' && /YANGI MOCK NATIJASI/.test(r.text || '') &&
+  /Vocabulary Game 1/.test(r.text || '') && /2\/6/.test(r.text || '')), 2500),
+  'mock vocabulary game: o‘yin tugagach ustoz telegramiga natija xabarnomasi ketdi');
+check(await untilLib(() => (cloudStub.db.telegram_outbox || []).some(r =>
+  String(r.chat_id) !== '0' && /MOCK NATIJASI/.test(r.text || '') &&
+  /Vocabulary Game 1/.test(r.text || '') && /2\/6/.test(r.text || '')), 2500),
+  'mock vocabulary game: o‘yin tugagach o‘quvchining telegramiga ham xabarnoma ketdi');
 
 /* Grammar/Vocabulary yozma javoblar: qavs, qo‘shtirnoq va qisqartmalar */
 const vgCheck = win.__mock.checkAnswer;

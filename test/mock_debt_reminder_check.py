@@ -151,6 +151,10 @@ def reset_rows():
              "payload": {"kind": "mock", "deleted": True}},
             {"id": "m_school", "title": "School mock", "category": "reading", "group_ids": ["g2"],
              "payload": {"kind": "mock", "category": "reading", "title": "School mock"}},
+            # Vocabulary Game (o'yin) ham bajarilmagan vazifalar eslatmasiga kiradi
+            {"id": "m_game", "title": "Vocabulary Game 1", "category": "vocabulary", "group_ids": ["g1"],
+             "payload": {"kind": "mock", "category": "vocabulary", "title": "Vocabulary Game 1",
+                         "game": True, "pairs": [{"id": "gp1", "en": "apple", "other": "olma"}]}},
         ],
         "mock_attempts": [
             # Jasur faqat 1-Reading mavzusini bajardi
@@ -173,6 +177,9 @@ def reset_rows():
              "payload": {"mockId": "m7", "sid": "s2"}},
             {"id": "a9", "student_id": 2, "sid": "s2", "category": "reading",
              "payload": {"mockId": "m8", "sid": "s2"}},
+            # Nilufar o'yinni ham tugatgan
+            {"id": "a10", "student_id": 2, "sid": "s2", "category": "vocabulary",
+             "payload": {"mockId": "m_game", "sid": "s2", "score": 2, "total": 2}},
         ],
         "bot_settings": [],
     })
@@ -207,6 +214,8 @@ async def main():
           "mock qarz eslatma: Grammar, Vocabulary va Podcasts ham qo'shiladi")
     check("Grammar Tenses" in txt and "Vocabulary Unit 1" in txt and "Podcast 1" in txt,
           "mock qarz eslatma: grammar/vocabulary/podcast mavzulari ko'rsatilgan")
+    check("Vocabulary Game 1" in txt,
+          "mock qarz eslatma: tugatilmagan Vocabulary Game ham eslatmaga qo'shiladi")
     check("Payload guruh mock" in txt,
           "mock qarz eslatma: guruh faqat payload.groupIds'da bo'lsa ham topiladi")
     check("Salom," not in txt and
@@ -245,6 +254,16 @@ async def main():
     check(same_day == 0 and not fb.sent, "mock qarz eslatma: bir kunda takror yuborilmaydi")
     next_day = await B.mock_debt_reminder_tick(datetime(2026, 12, 2, 8, 0, tzinfo=TZ))
     check(next_day == 1, "mock qarz eslatma: keyingi kun qayta yuboriladi")
+
+    # O'yin tugatilgach eslatmadan chiqadi
+    ROWS["mock_attempts"].append(
+        {"id": "a11", "student_id": 1, "sid": "s1", "category": "vocabulary",
+         "payload": {"mockId": "m_game", "sid": "s1", "score": 2, "total": 2}})
+    fb.sent.clear()
+    done_day = await B.mock_debt_reminder_tick(datetime(2026, 12, 3, 8, 0, tzinfo=TZ))
+    done_msgs = [s for s in fb.sent if "Bajarilmagan vazifalar eslatmasi" in (s.get("text") or "")]
+    check(done_day == 1 and done_msgs and "Vocabulary Game 1" not in done_msgs[0]["text"],
+          "mock qarz eslatma: tugatilgan o'yin eslatmadan olib tashlanadi")
 
 
 asyncio.run(main())
