@@ -13582,7 +13582,10 @@ function mockGameRunnerHTML() {
         <span class="mock-game-leg is-other">${t('Boshqa til')}</span>
       </div>
     </div>
-    <div class="mock-game-cards">${left.map(function (cd) { return mockGameCardHTML(cd, gs); }).join('')}</div>`;
+    <div class="mock-game-cols">
+      <div class="mock-game-col mock-game-col-en">${left.filter(function (cd) { return cd.side === 'en'; }).map(function (cd) { return mockGameCardHTML(cd, gs); }).join('')}</div>
+      <div class="mock-game-col mock-game-col-other">${left.filter(function (cd) { return cd.side !== 'en'; }).map(function (cd) { return mockGameCardHTML(cd, gs); }).join('')}</div>
+    </div>`;
   }
   const doneCount = Object.keys(gs.done).length;
   const activePair = gs.active ? pairs.filter(function (p) { return String(p.id) === String(gs.active); })[0] : null;

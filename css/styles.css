@@ -3594,7 +3594,8 @@ html[data-theme="dark"] .pod-fix { color: #34d399; }
 .mock-game-leg { padding: 2px 8px; border-radius: 999px; }
 .mock-game-leg.is-en { background: rgba(37, 99, 235, 0.12); color: #1d4ed8; }
 .mock-game-leg.is-other { background: rgba(217, 119, 6, 0.14); color: #b45309; }
-.mock-game-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mock-game-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
+.mock-game-col { display: flex; flex-direction: column; gap: 8px; }
 .mock-game-card { min-height: 58px; padding: 10px 8px; border-radius: 13px; border: 1px solid transparent; font-size: 13px; font-weight: 700; line-height: 1.35; text-align: center; word-break: break-word; transition: transform .12s var(--ease), box-shadow .12s var(--ease); }
 .mock-game-card.is-en { background: rgba(37, 99, 235, 0.12); color: #1d4ed8; border-color: rgba(37, 99, 235, 0.25); }
 .mock-game-card.is-other { background: rgba(217, 119, 6, 0.14); color: #b45309; border-color: rgba(217, 119, 6, 0.3); }

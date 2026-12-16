@@ -1597,8 +1597,12 @@ const gameCards = () => qa('.mock-game-card');
 const gameCard = txt => gameCards().filter(el => el.textContent.trim() === txt)[0];
 const gameMatch = (a, b) => { click(gameCard(a)); click(gameCard(b)); };
 check(gameCards().length === 6 && qa('.mock-game-card.is-en').length === 3 &&
-  qa('.mock-game-card.is-other').length === 3,
-  'mock vocabulary game: 1-qismda ikki xil rangli 6 ta karta (3 inglizcha, 3 boshqa tilda)');
+  qa('.mock-game-card.is-other').length === 3 &&
+  qa('.mock-game-col-en .mock-game-card.is-en').length === 3 &&
+  qa('.mock-game-col-other .mock-game-card.is-other').length === 3 &&
+  qa('.mock-game-col-en .mock-game-card.is-other').length === 0 &&
+  qa('.mock-game-col-other .mock-game-card.is-en').length === 0,
+  'mock vocabulary game: 1-qismda chap ustunda faqat inglizcha, o‘ng ustunda faqat boshqa tildagi kartalar');
 gameMatch('apple', 'olma');
 check(gameCards().length === 4 && !gameCard('apple') && !gameCard('olma'),
   'mock vocabulary game: to‘g‘ri moslashtirilgan kartalar o‘chib ketadi');
