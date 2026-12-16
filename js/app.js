@@ -4785,8 +4785,8 @@ Object.assign(I18N_EN, {
   'Yozish vaqti (daqiqa)': 'Writing time (minutes)',
   'O‘quvchi «Boshlash»ni bosgach teskari sanoq boshlanadi. 0 — vaqt cheklanmagan.':
     'The countdown starts when the student presses Start. 0 — no time limit.',
-  'Yozish vaqti': 'Writing time',
-  'daqiqa': 'min',
+  'Yozish vaqti': 'Writing time',  'daqiqa': 'min',
+  'Yozish': 'Write',
   'soniya': 'sec',
   'Gapirish vaqti': 'Speaking time',
   'Gapirish vaqti (daqiqa va soniya)': 'Speaking time (minutes and seconds)',
@@ -12213,6 +12213,7 @@ function mockGameInit(def) {
     order: mockGameShuffle(mockGamePairs(def).map(function (p) { return p.id; })),
     done: {},
     active: '',
+    writing: false,
     writeMistakes: 0,
     totalWriteMistakes: 0,
     totalMistakes: 0,
@@ -13587,8 +13588,13 @@ function mockGameRunnerHTML() {
   const activePair = gs.active ? pairs.filter(function (p) { return String(p.id) === String(gs.active); })[0] : null;
   const numbers = gs.order.filter(function (pid) { return !gs.done[pid]; }).map(function (pid) {
     const idx = pairs.map(function (p) { return String(p.id); }).indexOf(String(pid));
-    const cls = 'mock-game-num' + (String(gs.active) === String(pid) ? ' is-sel' : '');
-    return `<button type="button" class="${cls}" data-act="mock-game-num" data-pid="${esc(pid)}">${idx + 1}</button>`;
+    const isSel = String(gs.active) === String(pid);
+    const pw = pairs[idx];
+    const cls = 'mock-game-num' + (isSel ? ' is-sel' : '');
+    return `<button type="button" class="${cls}" data-act="mock-game-num" data-pid="${esc(pid)}">` +
+      `<span class="mock-game-num-n">${idx + 1}</span>` +
+      (isSel && pw ? `<span class="mock-game-num-word">${esc(pw.other)}</span>` : '') +
+      `</button>`;
   }).join('');
   return `<div class="mock-run-head">
     <button type="button" class="btn btn-xs ghost" data-act="mock-exit">${ico('arrowLeft', 14)} ${t('Orqaga')}</button>
@@ -13599,8 +13605,10 @@ function mockGameRunnerHTML() {
     <div class="mock-game-mist">${t('Xatolar')}: <b>${gs.writeMistakes}/3</b> · ${t('Qolgan raqamlar')}: <b>${n - doneCount}</b></div>
   </div>
   <div class="mock-game-nums">${numbers || `<div class="muted small">${t('Barcha raqamlar tugadi')}</div>`}</div>
-  ${activePair ? `<div class="card mock-game-ask">
-    <div class="mock-game-ask-word">${esc(activePair.other)}</div>
+  ${activePair && !gs.writing ? `<div class="card mock-game-ask">
+    <button type="button" class="btn btn-primary btn-block mock-game-write" data-act="mock-game-write">${ico('brush', 15)} ${t('Yozish')}</button>
+    <div class="muted small">${t('3 marta xato qilsangiz, faqat shu qism qayta boshlanadi.')}</div>
+  </div>` : activePair ? `<div class="card mock-game-ask">
     <label class="mock-field-label">${t('Inglizchasini yozing')}</label>
     <input class="input" id="mock-game-ans" value="" placeholder="${esc(t('Javobingizni yozing'))}" autocomplete="off" autocapitalize="off" spellcheck="false" />
     <button type="button" class="btn btn-primary btn-block mock-game-check" data-act="mock-game-check">${ico('checkCircle', 15)} ${t('Tekshirish')}</button>
@@ -13646,6 +13654,7 @@ function mockGamePick(key) {
     gs.writeMistakes = 0;
     gs.done = {};
     gs.active = '';
+    gs.writing = false;
     gs.order = mockGameShuffle(mockGamePairs(run.def).map(function (p) { return p.id; }));
     toast(t("3 marta xato — o'yin boshidan boshlandi"), 'error');
   } else {
@@ -13659,6 +13668,15 @@ function mockGameNum(pid) {
   const gs = run.gameState;
   if (gs.part !== 2 || !pid || gs.done[pid]) return;
   gs.active = String(pid) === String(gs.active) ? '' : String(pid);
+  gs.writing = false;
+  render();
+}
+function mockGameWrite() {
+  const run = state.mockRun;
+  if (!run || !run.game || !run.gameState) return;
+  const gs = run.gameState;
+  if (gs.part !== 2 || !gs.active) return;
+  gs.writing = true;
   render();
   const el = document.getElementById('mock-game-ans');
   if (el && el.focus) el.focus();
@@ -13679,6 +13697,7 @@ function mockGameCheck() {
     run.answers = run.answers || {};
     run.answers[gs.active] = val;
     gs.active = '';
+    gs.writing = false;
     gs.order = mockGameShuffle(gs.order);
     if (Object.keys(gs.done).length >= pairs.length) { mockGameFinish(); return; }
     toast(t("To'g'ri!"));
@@ -13694,6 +13713,7 @@ function mockGameCheck() {
     gs.writeMistakes = 0;
     gs.done = {};
     gs.active = '';
+    gs.writing = false;
     gs.order = mockGameShuffle(pairs.map(function (p) { return p.id; }));
     toast(t("3 marta xato — 2-qism boshidan boshlandi"), 'error');
   } else {
@@ -16941,8 +16961,9 @@ document.addEventListener('click', function (e) {
       render();
     },
     'mock-game-pick': function () { mockGamePick(btn.getAttribute('data-key')); },
-    'mock-game-num': function () { mockGameNum(btn.getAttribute('data-pid')); },
-    'mock-game-check': function () { mockGameCheck(); },
+          'mock-game-num': function () { mockGameNum(btn.getAttribute('data-pid')); },
+      'mock-game-write': function () { mockGameWrite(); },
+      'mock-game-check': function () { mockGameCheck(); },
     'mock-save-grade': function () { mockSaveTeacherGrade(btn.getAttribute('data-id')); },
     'mock-result-del': function () {
       state.mockDelResultId = btn.getAttribute('data-id') || '';

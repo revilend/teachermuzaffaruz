@@ -1610,22 +1610,29 @@ gameMatch('water', 'suv');
 check(!!q('.mock-game-nums') && qa('.mock-game-num').length === 3,
   'mock vocabulary game: 1-qism tugagach 2-qism raqamlari chiqadi');
 click(q('.mock-game-num'));
-check(!!q('#mock-game-ans') && !!q('.mock-game-ask-word'),
-  'mock vocabulary game: raqam tanlanganda so‘z va javob maydoni ko‘rinadi');
+check(!!q('.mock-game-num.is-sel .mock-game-num-word') && !q('#mock-game-ans') && !!q('.mock-game-write'),
+  'mock vocabulary game: raqam tanlanganda kartada so‘z va «Yozish» tugmasi ko‘rinadi');
+clickAct('mock-game-write');
+check(!!q('#mock-game-ans') && !!q('.mock-game-check'),
+  'mock vocabulary game: «Yozish» bosilganda javob maydoni va «Tekshirish» tugmasi chiqadi');
 setVal('#mock-game-ans', 'notaword');
 clickAct('mock-game-check');
 check(qa('.mock-game-num').length === 3 && text().includes('1/3'),
   'mock vocabulary game: xato javobda raqam qoladi va xato sanaladi');
 for (let gi = 0; gi < 2; gi++) {
-  if (!q('#mock-game-ans')) click(q('.mock-game-num'));
+  if (!q('#mock-game-ans')) {
+    if (!q('.mock-game-num.is-sel')) click(q('.mock-game-num'));
+    clickAct('mock-game-write');
+  }
   setVal('#mock-game-ans', 'wrong');
   clickAct('mock-game-check');
 }
 check(!!q('.mock-game-nums') && qa('.mock-game-num').length === 3 && text().includes('0/3'),
   'mock vocabulary game: 2-qismda 3 xatodan keyin faqat 2-qism qayta boshlanadi');
 [['1', 'apple'], ['2', 'book'], ['3', 'water']].forEach(function (pr) {
-  const nb = qa('.mock-game-num').filter(el => el.textContent.trim() === pr[0])[0];
+  const nb = qa('.mock-game-num').filter(el => el.querySelector('.mock-game-num-n').textContent.trim() === pr[0])[0];
   click(nb);
+  clickAct('mock-game-write');
   setVal('#mock-game-ans', pr[1]);
   clickAct('mock-game-check');
 });
