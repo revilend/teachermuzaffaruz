@@ -4808,6 +4808,8 @@ Object.assign(I18N_EN, {
     'Recording starts automatically when preparation ends, and the next question starts when speaking time ends. There is a 3 second pause between questions, and all answers are sent to the teacher as one video.',
   'Ko‘z nazorati va 3 ogohlantirish qoidasi saqlanadi. Savol bekor qilinsa, faqat o‘sha savol qaytadan boshlanadi.':
     'Eye contact and the 3-warning rule still apply. If a question is cancelled, only that question starts over.',
+  'Savol va rasm yozuv paytida ekranda turadi. Ekranga (telefonga) qarash mumkin, ekrandan boshqa tomonga qarash taqiqlanadi.':
+    'The question and image stay on screen during recording. You may look at the screen (phone); looking away from the screen is not allowed.',
   'Saqlangan savollar': 'Saved questions',
   'Qaytadan boshlash': 'Start over',
   'Davom ettirish': 'Continue',
@@ -9629,17 +9631,19 @@ const SPEAK_GAZE_SCORE = 0.42;
    iris markazi ko'z kengligiga nisbatan o'lchanadi. */
 const SPEAK_YAW_MAX = 0.17;
 const SPEAK_PITCH_MIN = 0.05;
-const SPEAK_PITCH_MAX = 0.62;
+/* Pastga (ekranga) qarash uchun ruxsat: o'quvchi savol va rasmni ekranda o'qiydi.
+   Bosh egilib ekranga qarashi mumkin, lekin yon/tepa va juda chuqur pastga qarash nazoratda qoladi. */
+const SPEAK_PITCH_MAX = 0.80;
 /* Chap/o'ng qarash nazorati kuchaytirilgan: iris markazi ko'z o'rtasidan
    ozgina siljishi bilan ushlanadi, ikkala ko'z bir tomonga ketishi shart. */
 const SPEAK_IRIS_X_MAX = 0.13;
 const SPEAK_IRIS_X_STRONG = 0.21;
 const SPEAK_GAZE_SIDE_SCORE = 0.36;
 const SPEAK_IRIS_Y_MIN = 0.22;
-/* Pastga qarash biroz yumshoq: yozishni boshlash/to'xtatish tugmalari ekranning pastida,
-   ularga qisqa qarash ogohlantirishga sabab bo'lmasin. To'liq pastga (matnga) qarash baribir ushlanadi. */
-const SPEAK_IRIS_Y_MAX = 0.92;
-const SPEAK_GAZE_DOWN_SCORE = 0.55;
+/* Pastga qarash — ekrandagi savol/rasmni o'qish uchun ruxsat etilgan. Tepa va yon qarash
+   qat'iy nazoratda qoladi; faqat juda chuqur pastga (ekrandan tashqari) qarash ushlanadi. */
+const SPEAK_IRIS_Y_MAX = 1.05;
+const SPEAK_GAZE_DOWN_SCORE = 0.85;
 let speakRec = null;
 let speakLandmarkerPromise = null;
 
@@ -9731,6 +9735,13 @@ function speakSessionPaintQ() {
   const txt = speakRecQ('#speak-rec-q-text');
   if (step) step.textContent = t('Savol') + ' ' + (s.idx + 1) + ' / ' + s.questions.length;
   if (txt) txt.textContent = q ? String(q.text || '') : '';
+  /* Savol rasmi: prep va yozuv davomida ko'rinadi */
+  const img = speakRecQ('#speak-rec-q-img');
+  if (img) {
+    const src = q && q.imageUrl ? String(q.imageUrl) : '';
+    if (src) { img.src = src; img.hidden = false; }
+    else { img.removeAttribute('src'); img.hidden = true; }
+  }
   /* Vaqt belgilanmagan savolni o‘quvchi o‘zi yakunlay oladi */
   const next = speakRecQ('#speak-rec-next');
   if (next) next.hidden = !(q && !mockSpeakSec(q));
@@ -9951,6 +9962,7 @@ function speakRecMarkup() {
       <div class="speak-rec-q" id="speak-rec-q">
         <span class="speak-rec-q-step" id="speak-rec-q-step"></span>
         <p class="speak-rec-q-text" id="speak-rec-q-text"></p>
+        <img class="speak-rec-q-img" id="speak-rec-q-img" alt="" hidden />
       </div>
       <div class="speak-rec-prep" id="speak-rec-prep" hidden>
         <span class="speak-rec-prep-label">${ico('clock', 14)} ${t('Tayyorlanish vaqti')}</span>
@@ -13600,6 +13612,7 @@ function mockSpeakRunnerHTML() {
     <p class="mock-speak-q">${t('Tayyorlanish vaqti tugagach yozuv avtomatik boshlanadi, gapirish vaqti tugagach keyingi savolga o‘tiladi. Savollar orasida 3 soniya pauza bo‘ladi va barcha javoblar bitta video bo‘lib ustozga yuboriladi.')}</p>
     ${mockSpeakPlanHTML(qs)}
     <div class="mock-speak-note">${ico('cameraCheck', 13)} ${t('Ko‘z nazorati va 3 ogohlantirish qoidasi saqlanadi. Savol bekor qilinsa, faqat o‘sha savol qaytadan boshlanadi.')}</div>
+    <div class="mock-speak-note">${ico('eye', 13)} ${t('Savol va rasm yozuv paytida ekranda turadi. Ekranga (telefonga) qarash mumkin, ekrandan boshqa tomonga qarash taqiqlanadi.')}</div>
     ${recorded ? `<div class="mock-speak-recdot is-done">${ico('checkCircle', 14)} ${t('Saqlangan savollar')}: ${recorded}/${qs.length}</div>` : ''}
     <button type="button" class="btn btn-primary btn-block" data-act="mock-speak-begin">
       ${ico('video', 16)} ${done ? t('Qaytadan boshlash') : (recorded ? t('Davom ettirish') : t('Boshlash'))}
