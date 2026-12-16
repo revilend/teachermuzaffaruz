@@ -1613,9 +1613,17 @@ gameMatch('book', 'kitob');
 gameMatch('water', 'suv');
 check(!!q('.mock-game-nums') && qa('.mock-game-num').length === 3,
   'mock vocabulary game: 1-qism tugagach 2-qism raqamlari chiqadi');
+check(qa('.mock-game-num-n').map(el => el.textContent.trim()).join(',') === '1,2,3',
+  'mock vocabulary game: 2-qism raqamlari 1 dan oxirigacha tartibda turadi');
 click(q('.mock-game-num'));
 check(!!q('.mock-game-num.is-sel .mock-game-num-word') && !q('#mock-game-ans') && !!q('.mock-game-write'),
   'mock vocabulary game: raqam tanlanganda kartada so‘z va «Yozish» tugmasi ko‘rinadi');
+const selPid = q('.mock-game-num.is-sel').getAttribute('data-pid');
+const otherNum = qa('.mock-game-num').filter(el => !el.classList.contains('is-sel'))[0];
+if (otherNum) otherNum.click();
+check(q('.mock-game-num.is-sel') && q('.mock-game-num.is-sel').getAttribute('data-pid') === selPid &&
+  qa('.mock-game-num:not(.is-sel)').every(el => el.disabled),
+  'mock vocabulary game: javob yozilmaguncha boshqa raqam tanlanmaydi');
 clickAct('mock-game-write');
 check(!!q('#mock-game-ans') && !!q('.mock-game-check'),
   'mock vocabulary game: «Yozish» bosilganda javob maydoni va «Tekshirish» tugmasi chiqadi');
