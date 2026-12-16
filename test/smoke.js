@@ -1587,11 +1587,11 @@ win.__mock.saveDef({
 }, true);
 clickAct('mock-home');
 clickAct('mock-cat-back');
-check(!!q('[data-act="mock-vocab-game"]') && text().includes('Game'),
-  'mock vocabulary game: Vocabulary yonida Game tugmasi bor');
-clickAct('mock-vocab-game');
+check(!q('[data-act="mock-vocab-game"]') && !q('.mock-cat-game'),
+  'mock vocabulary game: o‘quvchi panelida Game yozuvi ko‘rinmaydi');
+click('[data-act="mock-cat-open"][data-cat="vocabulary"]');
 check(text().includes('Vocabulary Game 1') && !!q('[data-act="mock-start"][data-id="md_voc_game"]'),
-  'mock vocabulary game: Game bo‘limida o‘qituvchi yaratgan o‘yin ko‘rinadi');
+  'mock vocabulary game: o‘yin Vocabulary ro‘yxatida oddiy mock kabi ko‘rinadi');
 click('[data-act="mock-start"][data-id="md_voc_game"]');
 const gameCards = () => qa('.mock-game-card');
 const gameCard = txt => gameCards().filter(el => el.textContent.trim() === txt)[0];
@@ -2072,12 +2072,15 @@ check(!!editedPod && editedPod.title === 'Daily Podcast 1 — edited' &&
   'mock ustoz: podcast tahriri saqlandi (nom va matn yangilandi, media saqlandi)');
 click('[data-act="mock-cat-back"]');
 
-/* Vocabulary Game: ustoz Game tugmasi orqali o'yin bo'limiga o'tadi va o'yin yaratadi */
-check(!!q('[data-act="mock-vocab-game"]') && text().includes('Game'),
-  'mock ustoz: Vocabulary yonida Game tugmasi bor');
-clickAct('mock-vocab-game');
-check(text().includes("Yangi O'yin qo'shish") && !!q('.mock-def[data-def="md_voc_game"]'),
-  'mock ustoz: Game tugmasi o‘yin bo‘limiga o‘tkazadi');
+/* Vocabulary Game: ustoz Vocabulary bo'limida "Game qo'shish" tugmasi orqali o'yin yaratadi */
+check(!q('[data-act="mock-vocab-game"]') && !q('.mock-cat-game'),
+  'mock ustoz: bo‘limlar gridida Game yozuvi yo‘q');
+click('[data-act="mock-cat-open"][data-cat="vocabulary"]');
+check(!!q('[data-act="mock-add"]') && !!q('[data-act="mock-add-game"]') &&
+  text().includes("Yangi Mock qo'shish") && text().includes("Game qo'shish"),
+  'mock ustoz: Vocabulary bo‘limida “Yangi Mock qo‘shish” yonida “Game qo‘shish” tugmasi bor');
+check(!!q('.mock-def[data-def="md_voc_game"]'),
+  'mock ustoz: o‘yin Vocabulary ro‘yxatida ko‘rinadi');
 clickAct('mock-add-game');
 check(!!q('[data-mb="pairs.0.en"]') && !!q('[data-mb="pairs.0.other"]') && !!q('[data-act="mock-b-add-pair"]'),
   'mock ustoz: o‘yin formasida inglizcha va boshqa tilda juftlik maydonlari bor');

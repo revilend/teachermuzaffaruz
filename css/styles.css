@@ -3332,6 +3332,8 @@ html[data-theme="dark"] .mock-tab.is-active { color: #fff; }
 
 /* ==================== MOCK TESTS: TA'RIFLAR / BUILDER ==================== */
 .mock-add-btn { margin-bottom: 12px; }
+.mock-add-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.mock-add-row .mock-add-btn { flex: 1; min-width: 0; margin-bottom: 0; }
 .mock-defs { display: flex; flex-direction: column; gap: 10px; }
 .mock-def-card { display: flex; align-items: center; gap: 11px; width: 100%; text-align: left; padding: 13px; border-radius: 14px; }
 .mock-def-card-title { font-weight: 700; font-size: 14px; color: var(--text); line-height: 1.35; }
@@ -3585,11 +3587,6 @@ html[data-theme="dark"] .pod-fix { color: #34d399; }
 .mock-start-btn svg { width: 14px; height: 14px; }
 
 /* ==================== VOCABULARY GAME ==================== */
-.mock-cat-vocab { position: relative; padding: 0; display: flex; align-items: stretch; }
-.mock-cat-main { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 13px; border: 0; border-radius: 14px; background: transparent; color: inherit; }
-.mock-cat-game { position: absolute; top: 7px; right: 7px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: 0.02em; }
-.mock-cat-game svg { width: 11px; height: 11px; }
-.mock-cat-vocab .mock-cat-go { display: none; }
 .mock-game-head { padding: 12px 14px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 5px; }
 .mock-game-step { font-size: 13px; font-weight: 800; }
 .mock-game-mist { font-size: 12px; color: var(--muted); }

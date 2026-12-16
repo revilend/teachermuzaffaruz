@@ -4754,6 +4754,7 @@ Object.assign(I18N_EN, {
   'Mock test topilmadi': 'Mock test not found',
   'Test yarating, guruhlarga biriktiring va o‘quvchilar natijalarini tekshiring.': 'Create tests, assign them to groups and review student results.',
   "Yangi Mock qo'shish": 'Add New Mock',
+  "Game qo'shish": 'Add Game',
   'Yaratilgan mock testlar': 'Created mock tests',
   'Bu bo‘limda hali mock test yaratilmagan': 'No mock test has been created in this section yet',
   'O‘quvchilar natijalari': 'Student results',
@@ -13372,19 +13373,6 @@ function mockCatGridHTML(who) {
     ? t('O‘quvchilar natijalari bo‘limlar bo‘yicha')
     : t('Sizning mock natijalaringiz bo‘limlar bo‘yicha');
   return `<div class="mock-cats mock-cats-6">${MOCK_CATS.map(function (c) {
-    if (c.key === 'vocabulary') {
-      return `<div class="card mock-cat mock-cat-vocab">
-        <button type="button" class="mock-cat-main" data-act="mock-cat-open" data-cat="${c.key}">
-          <span class="mock-cat-ico">${ico(c.icon, 20)}</span>
-          <span class="mock-cat-body">
-            <span class="mock-cat-name">${esc(t(c.label))}</span>
-            <span class="mock-cat-desc">${esc(t(c.desc))}</span>
-          </span>
-          <span class="mock-cat-go">${ico('arrowRight', 14)}</span>
-        </button>
-        <button type="button" class="mock-cat-game" data-act="mock-vocab-game">${ico('star', 11)} Game</button>
-      </div>`;
-    }
     return `<button type="button" class="card mock-cat" data-act="mock-cat-open" data-cat="${c.key}">
       <span class="mock-cat-ico">${ico(c.icon, 20)}</span>
       <span class="mock-cat-body">
@@ -13493,17 +13481,7 @@ function mockStudentDefHTML(def) {
 function mockStudentCatHTML(key) {
   const c = mockCat(key);
   const st = linkedStudent();
-  const defs = mockAssignedDefs(st).filter(function (d) { return d.category === c.key && !d.game; });
-  if (c.key === 'vocabulary' && state.mockVocabGame) {
-    const gdefs = mockAssignedDefs(st).filter(function (d) { return d.category === c.key && !!d.game; });
-    return `<div class="mock-run-head">
-      <button type="button" class="btn btn-xs ghost" data-act="mock-cat-back">${ico('arrowLeft', 14)} ${t('Orqaga')}</button>
-      <span class="mock-run-title">Vocabulary Game</span>
-    </div>
-    ${gdefs.length
-      ? `<div class="mock-defs mock-stu-list">${gdefs.map(mockStudentDefHTML).join('')}</div>`
-      : `<div class="empty mock-empty"><span class="empty-ico">${ico('star', 22)}</span>${t('Bu bo‘limda sizga hali o‘yin biriktirilmagan. Ustoz o‘yin biriktirgach shu yerda ko‘rinadi.')}</div>`}`;
-  }
+  const defs = mockAssignedDefs(st).filter(function (d) { return d.category === c.key; });
   /* Podcasts: bo'lim ichida faqat podcast nomlari turadi; nomga bosilganda
      audio/video va matn yozish qismi ochiladi. */
   if (c.key === 'podcasts') {
@@ -13550,20 +13528,7 @@ function mockStudentHTML() {
   ${defs.length ? '' : `<div class="empty mock-empty"><span class="empty-ico">${ico('clipboardCheck', 22)}</span>${t('Sizga hali mock test biriktirilmagan. Ustoz test biriktirgach shu yerda ko‘rinadi.')}</div>`}`;
 }
 
-/* --- Vocabulary Game: ustoz bo'limi va builder --- */
-function mockTeacherGameScreen() {
-  const defs = mockSortDefs(scopedMockDefs().filter(function (d) {
-    return d.category === 'vocabulary' && !!d.game;
-  }));
-  return `<div class="mock-run-head">
-    <button type="button" class="btn btn-xs ghost" data-act="mock-cat-back">${ico('arrowLeft', 14)} ${t('Orqaga')}</button>
-    <span class="mock-run-title">Vocabulary Game</span>
-  </div>
-  <button type="button" class="btn btn-primary btn-block mock-add-btn" data-act="mock-add-game">${ico('plus', 16)} ${t("Yangi O'yin qo'shish")}</button>
-  <div class="section-title">${t("O'yinlar")} <span class="mock-sec-count">${defs.length}</span></div>
-  <div class="mock-defs">${defs.length ? defs.map(mockDefRowHTML).join('')
-    : `<div class="empty mock-empty"><span class="empty-ico">${ico('star', 20)}</span>${t("Bu bo'limda hali o'yin yaratilmagan")}</div>`}</div>`;
-}
+/* --- Vocabulary Game: ustoz builder --- */
 function mockNewGamePair() { return { id: mockNewId('gp'), en: '', other: '' }; }
 function mockNewGameDraft() {
   return {
@@ -14757,12 +14722,18 @@ function mockTeacherListHTML(rows) {
 /* Ustoz: kategoriya kartasi ochilganda — yaratish/tahrirlash/guruhlash */
 function mockTeacherCatScreen(key) {
   const c = mockCat(key);
-  const defs = mockSortDefs(scopedMockDefs().filter(function (d) { return d.category === c.key && !d.game; }));
+  const defs = mockSortDefs(scopedMockDefs().filter(function (d) { return d.category === c.key; }));
+  const addBtns = c.key === 'vocabulary'
+    ? `<div class="mock-add-row">
+        <button type="button" class="btn btn-primary mock-add-btn" data-act="mock-add">${ico('plus', 16)} ${esc(t("Yangi Mock qo'shish"))}</button>
+        <button type="button" class="btn btn-primary mock-add-btn" data-act="mock-add-game">${ico('plus', 16)} ${esc(t("Game qo'shish"))}</button>
+      </div>`
+    : `<button type="button" class="btn btn-primary btn-block mock-add-btn" data-act="mock-add">${ico('plus', 16)} ${esc(c.key === 'podcasts' ? t("Yangi Podcast qo'shish") : t("Yangi Mock qo'shish"))}</button>`;
   return `<div class="mock-run-head">
     <button type="button" class="btn btn-xs ghost" data-act="mock-cat-back">${ico('arrowLeft', 14)} ${t('Orqaga')}</button>
     <span class="mock-run-title">${esc(t(c.label))}</span>
   </div>
-  <button type="button" class="btn btn-primary btn-block mock-add-btn" data-act="mock-add">${ico('plus', 16)} ${esc(c.key === 'podcasts' ? t("Yangi Podcast qo'shish") : t("Yangi Mock qo'shish"))}</button>
+  ${addBtns}
   <div class="section-title">${esc(t(c.label))} · ${t('Yaratilgan mock testlar')}</div>
   <div class="mock-defs">${defs.length ? defs.map(mockDefRowHTML).join('')
     : `<div class="empty mock-empty"><span class="empty-ico">${ico(c.icon, 20)}</span>${t('Bu bo‘limda hali mock test yaratilmagan')}</div>`}</div>`;
@@ -14804,7 +14775,6 @@ function scopedMockDefs() {
 function mockTeacherScreen() {
   if (!canStaff('mock')) return blockedScreen("Bu bo'limga ruxsat yo'q");
   if (state.mockBuilder) return mockBuilderHTML();
-  if (state.mockCatView && state.mockVocabGame) return mockTeacherGameScreen();
   if (state.mockCatView) return mockTeacherCatScreen(state.mockCatView);
   if (state.mockTView) {
     const picked = mockResultById(state.mockTView);
@@ -15401,7 +15371,7 @@ function mockBuilderSave() {
   state.mockBuilder = null;
   state.mockTab = def.category;
   state.mockCatView = def.category;
-  state.mockVocabGame = !!def.game;
+  state.mockVocabGame = false;
   render();
   toast(t('Mock test saqlandi'));
   if (addedGroups.length) {
@@ -16952,20 +16922,7 @@ document.addEventListener('click', function (e) {
     'mock-cat-back': function () {
       state.mockAssignId = '';
       state.mockDelId = '';
-      if (state.mockVocabGame) { state.mockCatView = ''; state.mockVocabGame = false; render(); return; }
       state.mockCatView = '';
-      render();
-    },
-    'mock-vocab-game': function () {
-      state.mockCatView = 'vocabulary';
-      state.mockVocabGame = true;
-      state.mockSpeakDone = '';
-      state.mockTView = '';
-      state.mockResHome = false;
-      state.mockResView = '';
-      state.mockTab = 'vocabulary';
-      state.mockAssignId = '';
-      state.mockDelId = '';
       render();
     },
     'mock-add-game': function () { mockOpenGameBuilder(null); },
