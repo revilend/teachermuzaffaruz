@@ -1576,6 +1576,67 @@ check(!!vocSaved && Number.isFinite(vocSaved.durationSec) && vocSaved.durationSe
 check(text().includes('Sarflangan vaqt') && /\d+ son/.test(text()),
   'mock vocabulary: natijada sarflangan vaqt sekundlarigacha ko‘rinadi');
 
+/* Vocabulary Game: 1-qism kartalarni moslashtirish, 2-qism raqam + inglizcha yozish */
+win.__mock.saveDef({
+  id: 'md_voc_game', title: 'Vocabulary Game 1', category: 'vocabulary', game: true, groupIds: ['g2'], cefr: 'A2',
+  pairs: [
+    { id: 'gp1', en: 'apple', other: 'olma' },
+    { id: 'gp2', en: 'book', other: 'kitob' },
+    { id: 'gp3', en: 'water', other: 'suv' }
+  ]
+}, true);
+clickAct('mock-home');
+clickAct('mock-cat-back');
+check(!!q('[data-act="mock-vocab-game"]') && text().includes('Game'),
+  'mock vocabulary game: Vocabulary yonida Game tugmasi bor');
+clickAct('mock-vocab-game');
+check(text().includes('Vocabulary Game 1') && !!q('[data-act="mock-start"][data-id="md_voc_game"]'),
+  'mock vocabulary game: Game bo‘limida o‘qituvchi yaratgan o‘yin ko‘rinadi');
+click('[data-act="mock-start"][data-id="md_voc_game"]');
+const gameCards = () => qa('.mock-game-card');
+const gameCard = txt => gameCards().filter(el => el.textContent.trim() === txt)[0];
+const gameMatch = (a, b) => { click(gameCard(a)); click(gameCard(b)); };
+check(gameCards().length === 6 && qa('.mock-game-card.is-en').length === 3 &&
+  qa('.mock-game-card.is-other').length === 3,
+  'mock vocabulary game: 1-qismda ikki xil rangli 6 ta karta (3 inglizcha, 3 boshqa tilda)');
+gameMatch('apple', 'olma');
+check(gameCards().length === 4 && !gameCard('apple') && !gameCard('olma'),
+  'mock vocabulary game: to‘g‘ri moslashtirilgan kartalar o‘chib ketadi');
+gameMatch('book', 'suv');
+check(gameCards().length === 4 && text().includes('1/3'),
+  'mock vocabulary game: noto‘g‘ri juftlik xato sifatida sanaladi');
+gameMatch('book', 'kitob');
+gameMatch('water', 'suv');
+check(!!q('.mock-game-nums') && qa('.mock-game-num').length === 3,
+  'mock vocabulary game: 1-qism tugagach 2-qism raqamlari chiqadi');
+click(q('.mock-game-num'));
+check(!!q('#mock-game-ans') && !!q('.mock-game-ask-word'),
+  'mock vocabulary game: raqam tanlanganda so‘z va javob maydoni ko‘rinadi');
+setVal('#mock-game-ans', 'notaword');
+clickAct('mock-game-check');
+check(qa('.mock-game-num').length === 3 && text().includes('1/3'),
+  'mock vocabulary game: xato javobda raqam qoladi va xato sanaladi');
+for (let gi = 0; gi < 2; gi++) {
+  if (!q('#mock-game-ans')) click(q('.mock-game-num'));
+  setVal('#mock-game-ans', 'wrong');
+  clickAct('mock-game-check');
+}
+check(!!q('.mock-game-nums') && qa('.mock-game-num').length === 3 && text().includes('0/3'),
+  'mock vocabulary game: 2-qismda 3 xatodan keyin faqat 2-qism qayta boshlanadi');
+[['1', 'apple'], ['2', 'book'], ['3', 'water']].forEach(function (pr) {
+  const nb = qa('.mock-game-num').filter(el => el.textContent.trim() === pr[0])[0];
+  click(nb);
+  setVal('#mock-game-ans', pr[1]);
+  clickAct('mock-game-check');
+});
+check(!!q('.mock-score-card') && text().includes('Vocabulary Game 1') && !!q('.mock-game-stats'),
+  'mock vocabulary game: tugagach natija va o‘yin statistikasi ko‘rinadi');
+const gameSaved = win.__mock.results().filter(a => a.mockId === 'md_voc_game').pop();
+check(!!gameSaved && gameSaved.score === 2 && gameSaved.total === 6 &&
+  gameSaved.gameStats && gameSaved.gameStats.matchMistakes === 1 && gameSaved.gameStats.writeMistakes === 3 &&
+  Number.isFinite(gameSaved.durationSec) && gameSaved.durationSec >= 1,
+  'mock vocabulary game: natija o‘qituvchi juftliklari bo‘yicha saqlanadi (2/6, xatolar sanaladi)');
+
 /* Grammar/Vocabulary yozma javoblar: qavs, qo‘shtirnoq va qisqartmalar */
 const vgCheck = win.__mock.checkAnswer;
 check(vgCheck({ type: 'written', answer: 'say "hello" to her' }, 'say hello to her') &&
@@ -2010,6 +2071,30 @@ check(!!editedPod && editedPod.title === 'Daily Podcast 1 — edited' &&
   !!editedPod.mediaUrl,
   'mock ustoz: podcast tahriri saqlandi (nom va matn yangilandi, media saqlandi)');
 click('[data-act="mock-cat-back"]');
+
+/* Vocabulary Game: ustoz Game tugmasi orqali o'yin bo'limiga o'tadi va o'yin yaratadi */
+check(!!q('[data-act="mock-vocab-game"]') && text().includes('Game'),
+  'mock ustoz: Vocabulary yonida Game tugmasi bor');
+clickAct('mock-vocab-game');
+check(text().includes("Yangi O'yin qo'shish") && !!q('.mock-def[data-def="md_voc_game"]'),
+  'mock ustoz: Game tugmasi o‘yin bo‘limiga o‘tkazadi');
+clickAct('mock-add-game');
+check(!!q('[data-mb="pairs.0.en"]') && !!q('[data-mb="pairs.0.other"]') && !!q('[data-act="mock-b-add-pair"]'),
+  'mock ustoz: o‘yin formasida inglizcha va boshqa tilda juftlik maydonlari bor');
+setVal('[data-mb="title"]', 'Teacher Game');
+setVal('[data-mb="pairs.0.en"]', 'cat');
+setVal('[data-mb="pairs.0.other"]', 'mushuk');
+setVal('[data-mb="pairs.1.en"]', 'dog');
+setVal('[data-mb="pairs.1.other"]', 'it');
+setCheck('[data-mb="group"][data-gid="g2"]', true);
+clickAct('mock-save');
+const savedTeacherGame = (JSON.parse(win.localStorage.getItem('et_mock_defs')) || [])
+  .filter(d => d.title === 'Teacher Game')[0];
+check(!!savedTeacherGame && savedTeacherGame.game === true && savedTeacherGame.pairs.length === 2 &&
+  savedTeacherGame.pairs[0].en === 'cat' && savedTeacherGame.pairs[0].other === 'mushuk' &&
+  savedTeacherGame.groupIds.join(',') === 'g2' && text().includes('Teacher Game'),
+  'mock ustoz: o‘yin juftliklari va guruh bilan saqlandi');
+clickAct('mock-cat-back');
 
 click('[data-act="mock-cat-open"][data-cat="reading"]');
 check(!!q('[data-act="mock-add"]') && text().includes("Yangi Mock qo'shish"),

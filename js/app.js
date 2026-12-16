@@ -220,6 +220,7 @@ const state = {
   mockDelId: '',
   mockDelResultId: '',
   mockCatView: '',
+  mockVocabGame: false,
   mockResHome: false,
   mockResView: '',
   mockRole: '',
@@ -12178,6 +12179,46 @@ function mockCat(key) {
   return MOCK_CATS.filter(function (c) { return c.key === key; })[0] || MOCK_CATS[0];
 }
 
+/* --- Vocabulary game: juftliklar (inglizcha ↔ boshqa til) --- */
+function mockGamePairs(def) {
+  return (def && Array.isArray(def.pairs) ? def.pairs : []).filter(function (p) {
+    return p && String(p.en || '').trim() && String(p.other || '').trim();
+  });
+}
+function mockGameShuffle(list) {
+  const a = (list || []).slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+  }
+  return a;
+}
+function mockGameCards(def) {
+  const cards = [];
+  mockGamePairs(def).forEach(function (p) {
+    cards.push({ key: p.id + ':en', pid: p.id, side: 'en', text: p.en });
+    cards.push({ key: p.id + ':other', pid: p.id, side: 'other', text: p.other });
+  });
+  return mockGameShuffle(cards);
+}
+function mockGameInit(def) {
+  return {
+    part: 1,
+    cards: mockGameCards(def),
+    matched: {},
+    selected: '',
+    matchMistakes: 0,
+    totalMatchMistakes: 0,
+    order: mockGameShuffle(mockGamePairs(def).map(function (p) { return p.id; })),
+    done: {},
+    active: '',
+    writeMistakes: 0,
+    totalWriteMistakes: 0,
+    totalMistakes: 0,
+    restarts: 0
+  };
+}
+
 /* --- Podcasts: audio/video + ustoz matni bilan so'zma-so'z solishtirish --- */
 const PODCAST_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 function podcastMediaType(url, name) {
@@ -12905,6 +12946,16 @@ function mockNormalizeDef(def) {
   });
   out.createdAt = out.createdAt || new Date().toISOString();
   out.updatedAt = new Date().toISOString();
+  if (cat === 'vocabulary' && out.game) {
+    out.game = true;
+    out.pairs = (Array.isArray(out.pairs) ? out.pairs : []).map(function (p) {
+      return { id: p.id || mockNewId('gp'), en: String(p.en || '').trim(), other: String(p.other || '').trim() };
+    }).filter(function (p) { return p.en && p.other; });
+    out.questions = out.pairs.map(function (p) {
+      return { id: p.id, type: 'written', text: p.other, cefr: out.cefr, opts: [], ans: 0, answer: p.en, izoh: '' };
+    });
+    return out;
+  }
   if (cat === 'reading') {
     out.parts = (Array.isArray(out.parts) ? out.parts : []).map(function (p, i) {
       return {
@@ -13321,6 +13372,19 @@ function mockCatGridHTML(who) {
     ? t('O‘quvchilar natijalari bo‘limlar bo‘yicha')
     : t('Sizning mock natijalaringiz bo‘limlar bo‘yicha');
   return `<div class="mock-cats mock-cats-6">${MOCK_CATS.map(function (c) {
+    if (c.key === 'vocabulary') {
+      return `<div class="card mock-cat mock-cat-vocab">
+        <button type="button" class="mock-cat-main" data-act="mock-cat-open" data-cat="${c.key}">
+          <span class="mock-cat-ico">${ico(c.icon, 20)}</span>
+          <span class="mock-cat-body">
+            <span class="mock-cat-name">${esc(t(c.label))}</span>
+            <span class="mock-cat-desc">${esc(t(c.desc))}</span>
+          </span>
+          <span class="mock-cat-go">${ico('arrowRight', 14)}</span>
+        </button>
+        <button type="button" class="mock-cat-game" data-act="mock-vocab-game">${ico('star', 11)} Game</button>
+      </div>`;
+    }
     return `<button type="button" class="card mock-cat" data-act="mock-cat-open" data-cat="${c.key}">
       <span class="mock-cat-ico">${ico(c.icon, 20)}</span>
       <span class="mock-cat-body">
@@ -13395,11 +13459,13 @@ function mockStudentDefHTML(def) {
   const total = mockDefQuestionCount(def);
   const groups = mockGroupIds(def).map(groupById).filter(function (g) { return !!g; });
   const writeMin = c.kind === 'write' ? Math.max(0, Math.round(Number(def.writeMinutes) || 0)) : 0;
-  const meta = c.kind === 'podcast'
-    ? t('Podcast') + ' · ' + mockWordCount(podcastScript(def)) + ' ' + t('so‘z')
-    : (c.kind === 'write'
-      ? t('Yozma topshiriq') + (writeMin ? ' · ' + writeMin + ' ' + t('daqiqa') : '')
-      : (total + ' ' + t('savol')));
+  const meta = def.game
+    ? mockGamePairs(def).length + ' ' + t('juftlik')
+    : (c.kind === 'podcast'
+      ? t('Podcast') + ' · ' + mockWordCount(podcastScript(def)) + ' ' + t('so‘z')
+      : (c.kind === 'write'
+        ? t('Yozma topshiriq') + (writeMin ? ' · ' + writeMin + ' ' + t('daqiqa') : '')
+        : (total + ' ' + t('savol'))));
   const stateCls = last
     ? (String(last.teacherGrade || '').trim() || c.kind === 'mcq' || c.kind === 'podcast' ? 'is-done' : 'is-wait')
     : 'is-new';
@@ -13427,7 +13493,17 @@ function mockStudentDefHTML(def) {
 function mockStudentCatHTML(key) {
   const c = mockCat(key);
   const st = linkedStudent();
-  const defs = mockAssignedDefs(st).filter(function (d) { return d.category === c.key; });
+  const defs = mockAssignedDefs(st).filter(function (d) { return d.category === c.key && !d.game; });
+  if (c.key === 'vocabulary' && state.mockVocabGame) {
+    const gdefs = mockAssignedDefs(st).filter(function (d) { return d.category === c.key && !!d.game; });
+    return `<div class="mock-run-head">
+      <button type="button" class="btn btn-xs ghost" data-act="mock-cat-back">${ico('arrowLeft', 14)} ${t('Orqaga')}</button>
+      <span class="mock-run-title">Vocabulary Game</span>
+    </div>
+    ${gdefs.length
+      ? `<div class="mock-defs mock-stu-list">${gdefs.map(mockStudentDefHTML).join('')}</div>`
+      : `<div class="empty mock-empty"><span class="empty-ico">${ico('star', 22)}</span>${t('Bu bo‘limda sizga hali o‘yin biriktirilmagan. Ustoz o‘yin biriktirgach shu yerda ko‘rinadi.')}</div>`}`;
+  }
   /* Podcasts: bo'lim ichida faqat podcast nomlari turadi; nomga bosilganda
      audio/video va matn yozish qismi ochiladi. */
   if (c.key === 'podcasts') {
@@ -13474,6 +13550,241 @@ function mockStudentHTML() {
   ${defs.length ? '' : `<div class="empty mock-empty"><span class="empty-ico">${ico('clipboardCheck', 22)}</span>${t('Sizga hali mock test biriktirilmagan. Ustoz test biriktirgach shu yerda ko‘rinadi.')}</div>`}`;
 }
 
+/* --- Vocabulary Game: ustoz bo'limi va builder --- */
+function mockTeacherGameScreen() {
+  const defs = mockSortDefs(scopedMockDefs().filter(function (d) {
+    return d.category === 'vocabulary' && !!d.game;
+  }));
+  return `<div class="mock-run-head">
+    <button type="button" class="btn btn-xs ghost" data-act="mock-cat-back">${ico('arrowLeft', 14)} ${t('Orqaga')}</button>
+    <span class="mock-run-title">Vocabulary Game</span>
+  </div>
+  <button type="button" class="btn btn-primary btn-block mock-add-btn" data-act="mock-add-game">${ico('plus', 16)} ${t("Yangi O'yin qo'shish")}</button>
+  <div class="section-title">${t("O'yinlar")} <span class="mock-sec-count">${defs.length}</span></div>
+  <div class="mock-defs">${defs.length ? defs.map(mockDefRowHTML).join('')
+    : `<div class="empty mock-empty"><span class="empty-ico">${ico('star', 20)}</span>${t("Bu bo'limda hali o'yin yaratilmagan")}</div>`}</div>`;
+}
+function mockNewGamePair() { return { id: mockNewId('gp'), en: '', other: '' }; }
+function mockNewGameDraft() {
+  return {
+    id: mockNewId('md'), kind: 'mock', category: 'vocabulary', game: true, title: '', groupIds: [], cefr: '',
+    cefrThresholds: { A1: '', A2: '', B1: '', B2: '', C1: '', C2: '' },
+    pairs: [mockNewGamePair(), mockNewGamePair()]
+  };
+}
+function mockOpenGameBuilder(def) {
+  if (!canStaff('mock')) { toast("Ruxsat yo'q", 'error'); return; }
+  state.mockAssignId = '';
+  state.mockDelId = '';
+  state.mockBStep = 'text';
+  const draft = def ? JSON.parse(JSON.stringify(def)) : mockNewGameDraft();
+  draft.game = true;
+  if (!Array.isArray(draft.pairs) || !draft.pairs.length) draft.pairs = [mockNewGamePair(), mockNewGamePair()];
+  draft.pairs = draft.pairs.map(function (p) {
+    return { id: p.id || mockNewId('gp'), en: String(p.en || ''), other: String(p.other || '') };
+  });
+  state.mockBuilder = { draft: draft, isNew: !def };
+  render();
+  const el = $('#screen');
+  if (el) el.scrollTop = 0;
+}
+
+/* --- Vocabulary Game: o'quvchi (1-qism moslashtirish, 2-qism yozish) --- */
+function mockGameCardHTML(card, gs) {
+  const cls = 'mock-game-card ' + (card.side === 'en' ? 'is-en' : 'is-other') +
+    (gs.selected === card.key ? ' is-sel' : '');
+  return `<button type="button" class="${cls}" data-act="mock-game-pick" data-key="${esc(card.key)}">${esc(card.text)}</button>`;
+}
+function mockGameRunnerHTML() {
+  const run = state.mockRun;
+  const def = run.def;
+  const gs = run.gameState;
+  const pairs = mockGamePairs(def);
+  const n = pairs.length;
+  if (!pairs.length) return '';
+  if (gs.part === 1) {
+    const left = gs.cards.filter(function (cd) { return !gs.matched[cd.pid]; });
+    return `<div class="mock-run-head">
+      <button type="button" class="btn btn-xs ghost" data-act="mock-exit">${ico('arrowLeft', 14)} ${t('Orqaga')}</button>
+      <span class="mock-run-title">${esc(def.title || t('Vocabulary'))} · ${t('1-qism')}</span>
+    </div>
+    <div class="card mock-game-head">
+      <div class="mock-game-step">${t('1-qism')}: ${t('So‘zlarni bir-biriga moslashtiring')}</div>
+      <div class="mock-game-mist">${t('Xatolar')}: <b>${gs.matchMistakes}/3</b> · ${t('Qolgan kartalar')}: <b>${left.length}</b></div>
+      <div class="mock-game-legend">
+        <span class="mock-game-leg is-en">${t('Inglizcha')}</span>
+        <span class="mock-game-leg is-other">${t('Boshqa til')}</span>
+      </div>
+    </div>
+    <div class="mock-game-cards">${left.map(function (cd) { return mockGameCardHTML(cd, gs); }).join('')}</div>`;
+  }
+  const doneCount = Object.keys(gs.done).length;
+  const activePair = gs.active ? pairs.filter(function (p) { return String(p.id) === String(gs.active); })[0] : null;
+  const numbers = gs.order.filter(function (pid) { return !gs.done[pid]; }).map(function (pid) {
+    const idx = pairs.map(function (p) { return String(p.id); }).indexOf(String(pid));
+    const cls = 'mock-game-num' + (String(gs.active) === String(pid) ? ' is-sel' : '');
+    return `<button type="button" class="${cls}" data-act="mock-game-num" data-pid="${esc(pid)}">${idx + 1}</button>`;
+  }).join('');
+  return `<div class="mock-run-head">
+    <button type="button" class="btn btn-xs ghost" data-act="mock-exit">${ico('arrowLeft', 14)} ${t('Orqaga')}</button>
+    <span class="mock-run-title">${esc(def.title || t('Vocabulary'))} · ${t('2-qism')}</span>
+  </div>
+  <div class="card mock-game-head">
+    <div class="mock-game-step">${t('2-qism')}: ${t('Raqamni tanlang va inglizchasini yozing')}</div>
+    <div class="mock-game-mist">${t('Xatolar')}: <b>${gs.writeMistakes}/3</b> · ${t('Qolgan raqamlar')}: <b>${n - doneCount}</b></div>
+  </div>
+  <div class="mock-game-nums">${numbers || `<div class="muted small">${t('Barcha raqamlar tugadi')}</div>`}</div>
+  ${activePair ? `<div class="card mock-game-ask">
+    <div class="mock-game-ask-word">${esc(activePair.other)}</div>
+    <label class="mock-field-label">${t('Inglizchasini yozing')}</label>
+    <input class="input" id="mock-game-ans" value="" placeholder="${esc(t('Javobingizni yozing'))}" autocomplete="off" autocapitalize="off" spellcheck="false" />
+    <button type="button" class="btn btn-primary btn-block mock-game-check" data-act="mock-game-check">${ico('checkCircle', 15)} ${t('Tekshirish')}</button>
+    <div class="muted small">${t('3 marta xato qilsangiz, faqat shu qism qayta boshlanadi.')}</div>
+  </div>` : `<div class="mock-hint">${ico('star', 13)} <span>${t('Yuqoridan raqam tanlang.')}</span></div>`}`;
+}
+function mockGamePick(key) {
+  const run = state.mockRun;
+  if (!run || !run.game || !run.gameState) return;
+  const gs = run.gameState;
+  if (gs.part !== 1) return;
+  const cards = gs.cards || [];
+  const card = cards.filter(function (c) { return c.key === key; })[0];
+  if (!card || gs.matched[card.pid]) return;
+  if (!gs.selected) { gs.selected = key; render(); return; }
+  if (gs.selected === key) { gs.selected = ''; render(); return; }
+  const first = cards.filter(function (c) { return c.key === gs.selected; })[0];
+  if (!first) { gs.selected = key; render(); return; }
+  if (first.side === card.side) { gs.selected = key; render(); return; }
+  if (first.pid === card.pid) {
+    gs.matched[card.pid] = true;
+    gs.selected = '';
+    gs.cards = mockGameShuffle(cards);
+    const pairs = mockGamePairs(run.def);
+    if (Object.keys(gs.matched).length >= pairs.length) {
+      gs.part = 2;
+      gs.order = mockGameShuffle(pairs.map(function (p) { return p.id; }));
+      toast(t('1-qism tugadi! 2-qism boshlandi'));
+    }
+    render();
+    return;
+  }
+  gs.matchMistakes++;
+  gs.totalMatchMistakes++;
+  gs.totalMistakes++;
+  gs.selected = '';
+  gs.cards = mockGameShuffle(cards);
+  if (gs.matchMistakes >= 3) {
+    gs.restarts++;
+    gs.matchMistakes = 0;
+    gs.matched = {};
+    gs.cards = mockGameCards(run.def);
+    gs.writeMistakes = 0;
+    gs.done = {};
+    gs.active = '';
+    gs.order = mockGameShuffle(mockGamePairs(run.def).map(function (p) { return p.id; }));
+    toast(t("3 marta xato — o'yin boshidan boshlandi"), 'error');
+  } else {
+    toast(t("Xato! Yana urinib ko'ring"), 'error');
+  }
+  render();
+}
+function mockGameNum(pid) {
+  const run = state.mockRun;
+  if (!run || !run.game || !run.gameState) return;
+  const gs = run.gameState;
+  if (gs.part !== 2 || !pid || gs.done[pid]) return;
+  gs.active = String(pid) === String(gs.active) ? '' : String(pid);
+  render();
+  const el = document.getElementById('mock-game-ans');
+  if (el && el.focus) el.focus();
+}
+function mockGameCheck() {
+  const run = state.mockRun;
+  if (!run || !run.game || !run.gameState) return;
+  const gs = run.gameState;
+  if (gs.part !== 2 || !gs.active) return;
+  const pairs = mockGamePairs(run.def);
+  const pair = pairs.filter(function (p) { return String(p.id) === String(gs.active); })[0];
+  if (!pair) return;
+  const el = document.getElementById('mock-game-ans');
+  const val = String(el ? el.value : '').trim();
+  if (!val) { toast(t('Javobni yozing'), 'error'); return; }
+  if (mockCheckAnswer({ type: 'written', answer: pair.en }, val)) {
+    gs.done[gs.active] = true;
+    run.answers = run.answers || {};
+    run.answers[gs.active] = val;
+    gs.active = '';
+    gs.order = mockGameShuffle(gs.order);
+    if (Object.keys(gs.done).length >= pairs.length) { mockGameFinish(); return; }
+    toast(t("To'g'ri!"));
+    render();
+    return;
+  }
+  gs.writeMistakes++;
+  gs.totalWriteMistakes++;
+  gs.totalMistakes++;
+  gs.order = mockGameShuffle(gs.order);
+  if (gs.writeMistakes >= 3) {
+    gs.restarts++;
+    gs.writeMistakes = 0;
+    gs.done = {};
+    gs.active = '';
+    gs.order = mockGameShuffle(pairs.map(function (p) { return p.id; }));
+    toast(t("3 marta xato — 2-qism boshidan boshlandi"), 'error');
+  } else {
+    toast(t("Xato! Yana urinib ko'ring"), 'error');
+  }
+  render();
+}
+function mockGameStatsHTML(a) {
+  const gs = a && a.gameStats;
+  if (!gs) return '';
+  return `<div class="mock-game-stats">
+    <span class="mock-stat">${ico('star', 13)} ${t('Juftliklar')}: ${gs.pairs || 0}</span>
+    <span class="mock-stat">${t('1-qism xatolari')}: ${gs.matchMistakes || 0}</span>
+    <span class="mock-stat">${t('2-qism xatolari')}: ${gs.writeMistakes || 0}</span>
+    <span class="mock-stat">${t('Qayta boshlash')}: ${gs.restarts || 0}</span>
+  </div>`;
+}
+function mockGameFinish() {
+  const run = state.mockRun;
+  if (!run || !run.game) return;
+  const st = linkedStudent();
+  if (!st) { toast(t('Avval tizimga kiring'), 'error'); return; }
+  const gs = run.gameState || {};
+  const def = run.def;
+  const c = mockCat(def.category);
+  const pairs = mockGamePairs(def);
+  const n = pairs.length;
+  const meta = mockStudentMeta(st);
+  const total = n * 2;
+  const score = Math.max(0, total - (Number(gs.totalMistakes) || 0));
+  const percent = total ? Math.round(score * 100 / total) : 0;
+  const durationSec = run.startedAt ? Math.max(1, Math.round((Date.now() - run.startedAt) / 1000)) : null;
+  const attempt = mockUpsert(Object.assign({
+    mockId: def.id, mockTitle: def.title || t(c.label), category: c.key,
+    studentName: meta.studentName, gradeClass: meta.gradeClass, groupName: meta.groupName, sid: meta.sid,
+    def: JSON.parse(JSON.stringify(def)), createdAt: new Date().toISOString()
+  }, {
+    id: mockNewId(), status: 'graded', answers: run.answers || {},
+    score: score, total: total, percent: percent,
+    cefr: mockCefrByThresholds(def, score) || mockCefr(percent),
+    durationSec: durationSec,
+    gameStats: {
+      pairs: n,
+      matchMistakes: Number(gs.totalMatchMistakes) || 0,
+      writeMistakes: Number(gs.totalWriteMistakes) || 0,
+      restarts: Number(gs.restarts) || 0
+    }
+  }));
+  state.mockRun = null;
+  state.mockResultId = attempt.id;
+  render();
+  toast(t('O‘yin yakunlandi — natija saqlandi'));
+  mockNotifyTeacherResult(attempt, st);
+  mockNotifyStudentResult(attempt);
+}
+
 /* --- O'quvchi: testni yechish --- */
 function mockRunHeadHTML(c, step) {
   const run = state.mockRun;
@@ -13516,6 +13827,7 @@ function mockRunnerHTML() {
   const run = state.mockRun;
   const def = run.def;
   const c = mockCat(def.category);
+  if (def.game) return mockGameRunnerHTML();
   if (c.kind === 'speak') return mockSpeakRunnerHTML();
   if (c.kind === 'podcast') return podcastRunnerHTML();
   if (c.key === 'writing') return mockWritingRunnerHTML(def);
@@ -13799,6 +14111,19 @@ function mockListenAutoplay() {
 function mockStart(id) {
   const def = mockDefById(id);
   if (!def) { toast(t('Mock test topilmadi'), 'error'); return; }
+  if (def.game) {
+    mockTimerStop();
+    state.mockResultId = '';
+    state.mockSpeakDone = '';
+    state.mockRun = {
+      defId: def.id, def: JSON.parse(JSON.stringify(def)), cat: def.category,
+      answers: {}, startedAt: Date.now(), game: true, gameState: mockGameInit(def)
+    };
+    render();
+    const gel = $('#screen');
+    if (gel) gel.scrollTop = 0;
+    return;
+  }
   /* Writing bir marta yuboriladi — qayta tahrirlash/yuborish mumkin emas */
   if (def.category === 'writing' && mockLastForDef(def)) {
     toast(t('Bu writing topshirig‘i allaqachon yuborilgan — qayta tahrirlab bo‘lmaydi'), 'error');
@@ -14131,6 +14456,7 @@ function mockResultHTML(a, who) {
       <div class="mock-score-right">${mockScoreHTML(a)}</div>
     </div>
     ${mockDurationHTML(a)}
+    ${a.def && a.def.game ? mockGameStatsHTML(a) : ''}
     ${isMcq ? `<button type="button" class="btn btn-xs ghost btn-block" data-act="mock-review" data-id="${esc(a.id)}" aria-expanded="${open}">
       ${ico('eye', 14)} ${open ? t('Javoblarni yopish') : t('Javoblarni ko‘rib chiqish')}</button>
       ${open ? mockReviewHTML(a, who === 'student' ? 'student' : 'teacher') : ''}` : ''}
@@ -14270,9 +14596,11 @@ function mockDefRowHTML(def) {
         <div class="mock-def-meta">
           <span>${esc(t(c.label))}</span>
           ${mockCefrPill(mockDefCefr(def))}
-          ${c.key === 'podcasts'
-            ? `<span>${t('Podcast')} · ${mockWordCount(podcastScript(def))} ${t('so‘z')}</span>`
-            : `<span>${total} ${t('savol')}</span>`}
+          ${def.game
+            ? `<span>${mockGamePairs(def).length} ${t('juftlik')}</span>`
+            : (c.key === 'podcasts'
+              ? `<span>${t('Podcast')} · ${mockWordCount(podcastScript(def))} ${t('so‘z')}</span>`
+              : `<span>${total} ${t('savol')}</span>`)}
           <span>${esc(mockWhen(def.updatedAt || def.createdAt))}</span>
         </div>
       </div>
@@ -14379,6 +14707,7 @@ function mockTeacherDetailHTML(a) {
       </div>
       <div class="mock-score-right">${mockScoreHTML(a)}</div>
     </div>
+    ${a.def && a.def.game ? mockGameStatsHTML(a) : ''}
     ${qs.length ? `<div class="mock-detail-stats">
       <span class="mock-stat is-correct">${ico('checkCircle', 13)} ${t('To‘g‘ri')}: ${ok}</span>
       <span class="mock-stat is-wrong">${ico('close', 13)} ${t('Xato')}: ${bad}</span>
@@ -14428,7 +14757,7 @@ function mockTeacherListHTML(rows) {
 /* Ustoz: kategoriya kartasi ochilganda — yaratish/tahrirlash/guruhlash */
 function mockTeacherCatScreen(key) {
   const c = mockCat(key);
-  const defs = mockSortDefs(scopedMockDefs().filter(function (d) { return d.category === c.key; }));
+  const defs = mockSortDefs(scopedMockDefs().filter(function (d) { return d.category === c.key && !d.game; }));
   return `<div class="mock-run-head">
     <button type="button" class="btn btn-xs ghost" data-act="mock-cat-back">${ico('arrowLeft', 14)} ${t('Orqaga')}</button>
     <span class="mock-run-title">${esc(t(c.label))}</span>
@@ -14475,6 +14804,7 @@ function scopedMockDefs() {
 function mockTeacherScreen() {
   if (!canStaff('mock')) return blockedScreen("Bu bo'limga ruxsat yo'q");
   if (state.mockBuilder) return mockBuilderHTML();
+  if (state.mockCatView && state.mockVocabGame) return mockTeacherGameScreen();
   if (state.mockCatView) return mockTeacherCatScreen(state.mockCatView);
   if (state.mockTView) {
     const picked = mockResultById(state.mockTView);
@@ -14844,7 +15174,7 @@ function mockBuilderHTML() {
   const step = state.mockBStep || 'text';
   return `<div class="mock-run-head">
     <button type="button" class="btn btn-xs ghost" data-act="mock-b-cancel">${ico('arrowLeft', 14)} ${t('Orqaga')}</button>
-    <span class="mock-run-title">${b.isNew ? t('Yangi Mock') : t('Tahrirlash')} · ${esc(t(c.label))}</span>
+    <span class="mock-run-title">${b.isNew ? (def.game ? t("Yangi O'yin") : t('Yangi Mock')) : t('Tahrirlash')} · ${esc(def.game ? 'Game' : t(c.label))}</span>
   </div>
   <div class="card mock-build">
     <label class="mock-field-label">${t('Mock nomi')}</label>
@@ -14859,6 +15189,23 @@ function mockBuilderHTML() {
   </div>`;
 }
 function mockBuilderBodyHTML(def, c, step) {
+  if (c.key === 'vocabulary' && def.game) {
+    const pairs = Array.isArray(def.pairs) ? def.pairs : [];
+    return `<div class="mock-build-sub">${t("Kartochkalar: inglizcha so'z yoki gap va boshqa tildagi tarjimasi")}</div>
+    <div class="muted small">${t("1-qismda o'quvchi bir xil ma'noli ikki kartani topadi. 2-qismda raqam tanlab, inglizchasini yozadi.")}</div>
+    ${pairs.map(function (p, i) {
+      const base = 'pairs.' + i;
+      return `<div class="mock-build-part mock-game-pair">
+        <div class="mock-build-part-head"><b>${t('Juftlik')} ${i + 1}</b>
+          <span class="mock-build-part-tools">${pairs.length > 1 ? `<button type="button" class="btn btn-xs ghost mock-danger" data-act="mock-b-del-pair" data-idx="${i}">${ico('trash', 12)}</button>` : ''}</span></div>
+        <label class="mock-field-label">${t('Inglizcha')}</label>
+        ${mockBInput(base + '.en', t('Masalan: apple'))}
+        <label class="mock-field-label">${t('Boshqa tildagi so‘z yoki gap')}</label>
+        ${mockBInput(base + '.other', t('Masalan: olma'))}
+      </div>`;
+    }).join('')}
+    <button type="button" class="btn btn-xs ghost mock-add-task" data-act="mock-b-add-pair">${ico('plus', 13)} ${t("Juftlik qo'shish")}</button>`;
+  }
   if (c.key === 'reading') {
     const steps = [['text', 'Matn'], ['questions', 'Savollar'], ['answers', 'Javoblar'], ['izoh', 'Izoh']];
     return `<div class="mock-tabs mock-step-tabs">${steps.map(function (s) {
@@ -15009,6 +15356,7 @@ function mockBuilderBodyHTML(def, c, step) {
 }
 function mockOpenBuilder(def) {
   if (!canStaff('mock')) { toast("Ruxsat yo'q", 'error'); return; }
+  if (def && def.game) { mockOpenGameBuilder(def); return; }
   state.mockAssignId = '';
   state.mockDelId = '';
   state.mockBStep = 'text';
@@ -15026,6 +15374,12 @@ function mockBuilderSave() {
   const draft = state.mockBuilder && state.mockBuilder.draft;
   if (!draft) return;
   if (!String(draft.title || '').trim()) { toast(t('Mock nomini kiriting'), 'error'); return; }
+  if (draft.game) {
+    const gp = (Array.isArray(draft.pairs) ? draft.pairs : []).filter(function (p) {
+      return String(p.en || '').trim() && String(p.other || '').trim();
+    });
+    if (gp.length < 2) { toast(t("Kamida 2 ta to'liq juftlik kiriting"), 'error'); return; }
+  }
   const def = mockNormalizeDef(draft);
   const c = mockCat(def.category);
   let valid = false;
@@ -15047,6 +15401,7 @@ function mockBuilderSave() {
   state.mockBuilder = null;
   state.mockTab = def.category;
   state.mockCatView = def.category;
+  state.mockVocabGame = !!def.game;
   render();
   toast(t('Mock test saqlandi'));
   if (addedGroups.length) {
@@ -16493,13 +16848,14 @@ document.addEventListener('click', function (e) {
     'student-back': function () {
       if (state.studentView === 'mock' && state.mockRun) { mockTimerStop(); state.mockRun = null; render(); return; }
       if (state.studentView === 'mock' && state.mockResultId) { state.mockResultId = ''; render(); return; }
-      if (state.studentView === 'mock' && state.mockCatView) { state.mockCatView = ''; render(); return; }
+      if (state.studentView === 'mock' && state.mockCatView) { state.mockCatView = ''; state.mockVocabGame = false; render(); return; }
       if (state.studentView === 'mock') studentMockLiveStop();
       state.studentView = '';
       mockTimerStop();
       state.mockRun = null;
       state.mockResultId = '';
       state.mockCatView = '';
+      state.mockVocabGame = false;
       render();
     },
     /* --- Mock testlar (o'quvchi) --- */
@@ -16509,6 +16865,7 @@ document.addEventListener('click', function (e) {
     'mock-results-open': function () {
       state.mockTView = '';
       state.mockCatView = '';
+      state.mockVocabGame = false;
       state.mockResHome = true;
       state.mockResView = '';
       render();
@@ -16582,6 +16939,7 @@ document.addEventListener('click', function (e) {
     },
     'mock-cat-open': function () {
       state.mockCatView = btn.getAttribute('data-cat') || 'reading';
+      state.mockVocabGame = false;
       state.mockSpeakDone = '';
       state.mockTView = '';
       state.mockResHome = false;
@@ -16592,11 +16950,42 @@ document.addEventListener('click', function (e) {
       render();
     },
     'mock-cat-back': function () {
+      state.mockAssignId = '';
+      state.mockDelId = '';
+      if (state.mockVocabGame) { state.mockCatView = ''; state.mockVocabGame = false; render(); return; }
       state.mockCatView = '';
+      render();
+    },
+    'mock-vocab-game': function () {
+      state.mockCatView = 'vocabulary';
+      state.mockVocabGame = true;
+      state.mockSpeakDone = '';
+      state.mockTView = '';
+      state.mockResHome = false;
+      state.mockResView = '';
+      state.mockTab = 'vocabulary';
       state.mockAssignId = '';
       state.mockDelId = '';
       render();
     },
+    'mock-add-game': function () { mockOpenGameBuilder(null); },
+    'mock-b-add-pair': function () {
+      if (!state.mockBuilder) return;
+      const d = state.mockBuilder.draft;
+      if (!Array.isArray(d.pairs)) d.pairs = [];
+      d.pairs.push(mockNewGamePair());
+      render();
+    },
+    'mock-b-del-pair': function () {
+      if (!state.mockBuilder) return;
+      const d = state.mockBuilder.draft;
+      const i = Number(btn.getAttribute('data-idx'));
+      if (Array.isArray(d.pairs) && d.pairs.length > 1 && i >= 0) d.pairs.splice(i, 1);
+      render();
+    },
+    'mock-game-pick': function () { mockGamePick(btn.getAttribute('data-key')); },
+    'mock-game-num': function () { mockGameNum(btn.getAttribute('data-pid')); },
+    'mock-game-check': function () { mockGameCheck(); },
     'mock-save-grade': function () { mockSaveTeacherGrade(btn.getAttribute('data-id')); },
     'mock-result-del': function () {
       state.mockDelResultId = btn.getAttribute('data-id') || '';
