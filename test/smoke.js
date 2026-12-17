@@ -3686,6 +3686,33 @@ await (async () => {
     "speaking: OLDINGI sessiya yo'qolmadi — note ga qo'shilgan (Sessiya 8/10)");
   debtS = JSON.parse(win.localStorage.getItem('et_students') || '[]').filter(x => x.id === 's77')[0];
   check(!!debtS && debtS.speakingDebt === 0, 'speaking: ikkinchi baholashdan keyin qarz 0 (2 → 1 → 0)');
+  /* Bulutdagi qarz ham 0 bo'lishi va eski qurilma uni qaytarmasligi kerak */
+  {
+    const cloudRow0 = (cloudStub.db.students || []).filter(r => Number(r.id) === 77)[0];
+    check(!!cloudRow0 && Number(cloudRow0.speaking_debt) === 0,
+      'speaking: bulutdagi qarz ham 0 (baholashlardan keyin)');
+    const staleList = JSON.parse(win.localStorage.getItem('et_students') || '[]');
+    staleList.forEach(x => { if (x.id === 's77') x.speakingDebt = 5; });
+    win.localStorage.setItem('et_students', JSON.stringify(staleList));
+    await win.__cloud.pushStudent('s77');
+    const cloudRow1 = (cloudStub.db.students || []).filter(r => Number(r.id) === 77)[0];
+    check(!!cloudRow1 && Number(cloudRow1.speaking_debt) === 0,
+      'speaking: pushStudent eskirgan speaking qarzini bulutga qayta yozmaydi');
+    /* Ketma-ket 3 ta kamaytirish bir-birini yo'qotmaydi (5 → 2) */
+    cloudRow1.speaking_debt = 5;
+    await Promise.all([
+      win.__cloud.adjustDebt('s77', -1),
+      win.__cloud.adjustDebt('s77', -1),
+      win.__cloud.adjustDebt('s77', -1)
+    ]);
+    const cloudRow2 = (cloudStub.db.students || []).filter(r => Number(r.id) === 77)[0];
+    const localRow2 = JSON.parse(win.localStorage.getItem('et_students') || '[]').filter(x => x.id === 's77')[0] || {};
+    check(!!cloudRow2 && Number(cloudRow2.speaking_debt) === 2 && localRow2.speakingDebt === 2,
+      'speaking: ketma-ket 3 ta −1 poygasiz 5 → 2 (bulut va lokal bir xil)');
+    cloudRow2.speaking_debt = 0;
+    staleList.forEach(x => { if (x.id === 's77') x.speakingDebt = 0; });
+    win.localStorage.setItem('et_students', JSON.stringify(staleList));
+  }
   const sLog = JSON.parse(win.localStorage.getItem('et_speak_log') || '[]');
   check(sLog.length >= 2 && sLog[0].score === 9 && sLog[1].score === 8 && sLog[0].sid === 's77' && sLog[1].sid === 's77',
     'speaking: jurnalda ketma-ket 2 ta sessiya (9 → 8, har biri alohida qator)');

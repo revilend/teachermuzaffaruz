@@ -787,9 +787,9 @@ const CloudSync = (function () {
     return res;
   }
 
-  /* To'lovga oid ustunlar oddiy tahrirda yuborilmaydi: eski qurilmadagi
-     eskirgan qarz bulutdagi yangi qiymatni bosib ketmasin. Ular faqat
-     alohida to'lov funksiyalari orqali, bulutdagi eng yangi qarzdan
+  /* Qarz ustunlari (to'lov va speaking) oddiy tahrirda yuborilmaydi: eski
+     qurilmadagi eskirgan qarz bulutdagi yangi qiymatni bosib ketmasin.
+     Ular faqat alohida funksiyalar orqali, bulutdagi eng yangi qarzdan
      hisoblab yoziladi. Yangi o'quvchi qo'shilganda esa standart qiymatlar. */
   function payloadOf(s, forInsert) {
     const g = groupById(s.groupId);
@@ -799,12 +799,12 @@ const CloudSync = (function () {
       school_class: s.schoolClass,
       group_id: g && g.dbId != null ? g.dbId : null,
       login: acc.login || s.login || '',
-      speaking_debt: Number(s.speakingDebt) || 0,
       voice_allowed: s.voiceAllowed === true,
       web_speaking_allowed: webSpeakingForWrite(s.dbId, s.webSpeakingAllowed),
       homework_upload_allowed: s.homeworkUploadAllowed === true
     };
     if (forInsert) {
+      out.speaking_debt = Number(s.speakingDebt) || 0;
       out.payment_debt = Number(s.paymentDebt) || 0;
       out.fee_period = s.feePeriod || null;
       out.last_payment_info = s.lastPaymentInfo || null;
@@ -1609,23 +1609,63 @@ const CloudSync = (function () {
     if (res.error) throw res.error;
   }
 
-  /* Qarzni bulutdagi ENG YANGI qiymatdan o'zgartiradi (eski lokal qiymat
-     botning kamaytirishini bosib ketmasligi uchun) */
+  /* Speaking qarzini bulutdagi ENG YANGI qiymatdan o'zgartiradi. Shu
+     o'quvchi bo'yicha yozuvlar navbatma-navbat ketadi va CAS (eski qiymat
+     shart) bilan yoziladi: tez ketma-ket bosish yoki boshqa qurilma bilan
+     poyga qarzni yo'qotmaydi yoki eskisiga qaytarmaydi. */
+  const debtQueues = {};
+  const debtQueuePending = {};
+  function speakingDebtBusy(dbId) {
+    if (dbId == null) return false;
+    return (debtQueuePending['s' + dbId] || 0) > 0;
+  }
   async function adjustDebt(sid, delta) {
-    if (!ready()) return;
-    const dbId = await ensureDbId(sid);
-    if (dbId == null) return;
-    try {
-      const cur = await client.from('students').select('speaking_debt').eq('id', dbId).limit(1);
-      if (cur.error) throw cur.error;
-      const now = Number((cur.data && cur.data[0] && cur.data[0].speaking_debt) || 0);
-      const next = Math.max(0, now + (Number(delta) || 0));
-      const res = await client.from('students').update({ speaking_debt: next }).eq('id', dbId);
-      if (res.error) throw res.error;
-      const list = getStudents();
-      const st = list.filter(function (x) { return x.id === sid; })[0];
-      if (st) { st.speakingDebt = next; store.set(K.students, list); }
-    } catch (e) { console.warn('[cloud] debt:', (e && e.message) || e); }
+    if (!ready()) return null;
+    const key = String(sid);
+    const before = studentById(sid);
+    const wasNew = !before || before.dbId == null;
+    debtQueuePending[key] = (debtQueuePending[key] || 0) + 1;
+    const prev = debtQueues[key] || Promise.resolve();
+    const run = prev.then(applyAdjust, applyAdjust);
+    debtQueues[key] = run.catch(function () {});
+    try { return await run; }
+    finally { debtQueuePending[key] = Math.max(0, (debtQueuePending[key] || 1) - 1); }
+
+    async function applyAdjust() {
+      const dbId = await ensureDbId(sid);
+      if (dbId == null) return null;
+      /* Yangi o'quvchi bazaga mahalliy (allaqachon o'zgargan) qarz bilan
+         qo'shiladi — ustiga yana delta qo'shmaymiz. */
+      if (wasNew) {
+        const cur = getStudents().filter(function (x) { return x.id === sid; })[0];
+        return cur ? (Number(cur.speakingDebt) || 0) : null;
+      }
+      try {
+        let next = null, ok = false;
+        for (let attempt = 0; attempt < 6 && !ok; attempt++) {
+          const cur = await client.from('students').select('speaking_debt').eq('id', dbId).limit(1);
+          if (cur.error) throw cur.error;
+          if (!cur.data || !cur.data.length) return null;
+          const now = Number(cur.data[0].speaking_debt) || 0;
+          next = Math.max(0, now + (Number(delta) || 0));
+          const res = await client.from('students').update({ speaking_debt: next })
+            .eq('id', dbId).eq('speaking_debt', now).select('speaking_debt');
+          if (res.error) throw res.error;
+          ok = !!(res.data && res.data.length);
+        }
+        if (!ok) return null;
+        const list = getStudents();
+        const st = list.filter(function (x) { return x.id === sid; })[0];
+        if (st && (debtQueuePending[key] || 1) <= 1) {
+          const changed = (Number(st.speakingDebt) || 0) !== next;
+          st.speakingDebt = next;
+          store.set(K.students, list);
+          if (changed && currentUser() && (state.screen === 'speaking' || state.screen === 'students' ||
+              state.screen === 'groups' || (!isTeacher() && state.screen === 'home'))) render();
+        }
+        return next;
+      } catch (e) { console.warn('[cloud] debt:', (e && e.message) || e); return null; }
+    }
   }
 
   /* --- To'lovga oid yozuvlar: faqat kerakli ustunlar yoziladi va qiymat
@@ -2927,6 +2967,7 @@ const CloudSync = (function () {
     noteWebSpeaking: noteWebSpeaking,
     pushDebt: pushDebt,
     adjustDebt: adjustDebt,
+    speakingDebtBusy: speakingDebtBusy,
     pushGrade: pushGrade,
     pushAttendance: pushAttendance,
     pullHomework: pullHomework,
@@ -3972,8 +4013,11 @@ function onCloudNotifChange(table, row, old) {
         }
       }
     }
-    /* --- Jonli speaking qarz badge'i (masalan 2 → 1) — sahifani yangilashsiz --- */
-    if (row.speaking_debt != null) {
+    /* --- Jonli speaking qarz badge'i (masalan 2 → 1) — sahifani yangilashsiz ---
+       Shu o'quvchi bo'yicha yozuv navbatda turganda oraliq qiymatlar
+       (masalan 5 → 4 → 3) mahalliy qarzni vaqtincha orqaga qaytarmasin. */
+    if (row.speaking_debt != null &&
+        !(CloudSync.speakingDebtBusy && CloudSync.speakingDebtBusy(row.id))) {
       const dl = getStudents();
       const dt = dl.filter(function (x) { return x.dbId === row.id; })[0];
       const nd = Number(row.speaking_debt) || 0;
