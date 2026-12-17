@@ -1470,11 +1470,11 @@ check(!!q('.mock-passage') && qa('[data-act="mock-pick"]').length === 12,
   'mock reading: matn va 12 ta variant ko‘rinadi');
 check(((q('.mock-passage-title') || {}).textContent || '').includes('Passage 1'),
   'mock reading: qism nomi «Passage 1» ko‘rinadi (eski «Part 1» ham shunday ko‘rsatiladi)');
-check(q('[data-act="mock-submit"]').disabled === true, 'mock reading: javobsiz “Yuborish” bloklangan');
+check(q('[data-act="mock-submit"]').disabled === false, 'mock reading: javobsiz ham “Yuborish” faol');
 ['r1', 'r2', 'r3', 'r4'].forEach(function (qid) {
   click('[data-act="mock-pick"][data-mq="' + qid + '"][data-mopt="0"]');
 });
-check(q('[data-act="mock-submit"]').disabled === false, 'mock reading: barcha javoblardan keyin “Yuborish” faol');
+check(q('[data-act="mock-submit"]').disabled === false, 'mock reading: barcha javoblardan keyin ham “Yuborish” faol');
 clickAct('mock-submit');
 check(!!q('.mock-score-card') && /4\/4/.test(text()) && text().includes('100%') && !!q('.mock-cefr'),
   'mock reading: ball, foiz va CEFR badge hisoblandi');

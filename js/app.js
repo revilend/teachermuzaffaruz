@@ -4858,6 +4858,8 @@ Object.assign(I18N_EN, {
   'Tinglash': 'Play',
   'Matnni ko‘rsatish': 'Show transcript',
   'Barcha savollarga javob bering': 'Answer all questions',
+  'Javob berilgan': 'Answered',
+  'qolgan savollarni bo‘sh qoldirib yuborish mumkin': 'you can submit with the remaining questions empty',
   'Savol': 'Question',
   'Bu savolga video yozildi': 'Video recorded for this question',
   'Video hali yozilmagan': 'No video recorded yet',
@@ -14049,10 +14051,10 @@ function mockRunnerHTML() {
     <div class="mock-qs">${(sec.questions || []).map(function (q) { num++; return mockQCardHTML(q, num, run); }).join('')}</div>`;
   }).join('')}
   <div class="mock-submit-bar">
-    <button type="button" class="btn btn-primary btn-block" id="mock-submit-btn" data-act="mock-submit"${answered < qs.length || !qs.length ? ' disabled' : ''}>
+    <button type="button" class="btn btn-primary btn-block" id="mock-submit-btn" data-act="mock-submit"${!qs.length ? ' disabled' : ''}>
       ${ico('upload', 15)} ${t('Yuborish')}
     </button>
-    <div class="mock-submit-hint">${t('Barcha savollarga javob bering')} — ${answered}/${qs.length}</div>
+    <div class="mock-submit-hint">${t('Javob berilgan')} — ${answered}/${qs.length}${answered < qs.length ? ' · ' + t('qolgan savollarni bo‘sh qoldirib yuborish mumkin') : ''}</div>
   </div>`;
 }
 function mockWritingRunnerHTML(def) {
@@ -14352,9 +14354,10 @@ function mockRunProgress() {
   const total = mockAllQuestions(run.def).length;
   const done = Object.keys(run.answers || {}).length;
   const btn = $('#mock-submit-btn');
-  if (btn) btn.disabled = done < total || !total;
+  if (btn) btn.disabled = !total;
   const hint = $('.mock-submit-hint');
-  if (hint) hint.textContent = t('Barcha savollarga javob bering') + ' — ' + done + '/' + total;
+  if (hint) hint.textContent = t('Javob berilgan') + ' — ' + done + '/' + total +
+    (done < total ? ' · ' + t('qolgan savollarni bo‘sh qoldirib yuborish mumkin') : '');
   const title = $('.mock-run-title');
   if (title) title.textContent = t(mockCat(run.cat).label) + ' · ' + done + '/' + total;
 }
