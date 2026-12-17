@@ -787,7 +787,11 @@ const CloudSync = (function () {
     return res;
   }
 
-  function payloadOf(s) {
+  /* To'lovga oid ustunlar oddiy tahrirda yuborilmaydi: eski qurilmadagi
+     eskirgan qarz bulutdagi yangi qiymatni bosib ketmasin. Ular faqat
+     alohida to'lov funksiyalari orqali, bulutdagi eng yangi qarzdan
+     hisoblab yoziladi. Yangi o'quvchi qo'shilganda esa standart qiymatlar. */
+  function payloadOf(s, forInsert) {
     const g = groupById(s.groupId);
     const acc = accOfSid(s.id) || {};
     const out = {
@@ -796,14 +800,16 @@ const CloudSync = (function () {
       group_id: g && g.dbId != null ? g.dbId : null,
       login: acc.login || s.login || '',
       speaking_debt: Number(s.speakingDebt) || 0,
-      payment_debt: Number(s.paymentDebt) || 0,
-      fee_period: s.feePeriod || null,
-      last_payment_info: s.lastPaymentInfo || null,
-      last_paid_month: s.lastPaidMonth || null,
       voice_allowed: s.voiceAllowed === true,
       web_speaking_allowed: webSpeakingForWrite(s.dbId, s.webSpeakingAllowed),
       homework_upload_allowed: s.homeworkUploadAllowed === true
     };
+    if (forInsert) {
+      out.payment_debt = Number(s.paymentDebt) || 0;
+      out.fee_period = s.feePeriod || null;
+      out.last_payment_info = s.lastPaymentInfo || null;
+      out.last_paid_month = s.lastPaidMonth || null;
+    }
     /* Kontaktlar ham faqat mavjud bo'lsa yoziladi — eski qiymat o'chmasin */
     if (s.phone) out.phone = String(s.phone);
     if (s.email) out.email = String(s.email);
@@ -1422,6 +1428,8 @@ const CloudSync = (function () {
       homeworkUploadAllowed: row.homework_upload_allowed === true,
       lastDevice: row.last_device || '',
       lastSeen: row.last_seen || null,
+      lastPaymentInfo: row.last_payment_info || '',
+      lastPaidMonth: row.last_paid_month || '',
       phone: row.phone || '',
       email: row.email || '',
       emailVerified: !!row.email_verified,
@@ -1533,8 +1541,8 @@ const CloudSync = (function () {
       /* Yangi guruh hali bulutda bo'lmasa — avval guruh yoziladi */
       const g = groupById(st.groupId);
       if (g && g.dbId == null) await pushGroup(g);
-      const payload = payloadOf(st);
       if (st.dbId == null) {
+        let payload = payloadOf(st, true);
         let res = await client.from('students').insert(payload).select();
         /* Yangi ustunlar hali migratsiya qilinmagan bo'lsa — ularsiz qayta urinamiz */
         const optionalCols = ['web_speaking_allowed', 'homework_upload_allowed', 'voice_allowed'];
@@ -1547,6 +1555,7 @@ const CloudSync = (function () {
         const t = list.filter(function (x) { return x.id === sid; })[0];
         if (t) { t.dbId = res.data[0].id; store.set(K.students, list); }
       } else {
+        let payload = payloadOf(st, false);
         let res = await client.from('students').update(payload).eq('id', st.dbId);
         /* Yangi (ixtiyoriy) ustunlar hali bazada bo'lmasa — ularsiz qayta yozamiz */
         const optionalCols = ['web_speaking_allowed', 'homework_upload_allowed', 'voice_allowed'];
@@ -1617,6 +1626,111 @@ const CloudSync = (function () {
       const st = list.filter(function (x) { return x.id === sid; })[0];
       if (st) { st.speakingDebt = next; store.set(K.students, list); }
     } catch (e) { console.warn('[cloud] debt:', (e && e.message) || e); }
+  }
+
+  /* --- To'lovga oid yozuvlar: faqat kerakli ustunlar yoziladi va qiymat
+     bulutdagi eng yangi qarzdan olinadi. Bir o'quvchi bo'yicha yozuvlar
+     navbatma-navbat ketadi (bir vaqtda ikki to'lov poyga qilmasin). --- */
+  const paymentQueues = {};
+  function queuePaymentWrite(sid, fn) {
+    const key = String(sid);
+    const prev = paymentQueues[key] || Promise.resolve();
+    const next = prev.then(fn, fn);
+    paymentQueues[key] = next.catch(function () {});
+    return next;
+  }
+  async function readPaymentState(dbId) {
+    const res = await client.from('students')
+      .select('payment_debt, fee_period, last_payment_info, last_paid_month')
+      .eq('id', dbId).limit(1);
+    if (res.error) throw res.error;
+    const r = res.data && res.data[0];
+    if (!r) return null;
+    return {
+      debt: Math.max(0, Number(r.payment_debt) || 0),
+      feePeriod: r.fee_period || '',
+      lastPayInfo: r.last_payment_info || '',
+      lastPaidMonth: r.last_paid_month || ''
+    };
+  }
+  async function recordPayment(sid, sum, lastPayInfo, monthName) {
+    if (!ready()) return null;
+    return queuePaymentWrite(sid, async function () {
+      const dbId = await ensureDbId(sid);
+      if (dbId == null) return null;
+      try {
+        const cur = await readPaymentState(dbId);
+        if (!cur) return null;
+        const next = Math.max(0, cur.debt - (Number(sum) || 0));
+        const upd = { payment_debt: next };
+        if (lastPayInfo != null) upd.last_payment_info = lastPayInfo;
+        if (monthName != null) upd.last_paid_month = monthName;
+        const res = await client.from('students').update(upd).eq('id', dbId);
+        if (res.error) throw res.error;
+        return {
+          debt: next,
+          lastPayInfo: lastPayInfo != null ? lastPayInfo : cur.lastPayInfo,
+          lastPaidMonth: monthName != null ? monthName : cur.lastPaidMonth
+        };
+      } catch (e) {
+        console.warn('[cloud] payment record:', (e && e.message) || e);
+        return null;
+      }
+    });
+  }
+  async function addPaymentDebt(sid, sum) {
+    if (!ready()) return null;
+    return queuePaymentWrite(sid, async function () {
+      const dbId = await ensureDbId(sid);
+      if (dbId == null) return null;
+      try {
+        const cur = await readPaymentState(dbId);
+        if (!cur) return null;
+        const next = cur.debt + Math.max(0, Number(sum) || 0);
+        const res = await client.from('students').update({ payment_debt: next }).eq('id', dbId);
+        if (res.error) throw res.error;
+        return { debt: next };
+      } catch (e) {
+        console.warn('[cloud] payment debt add:', (e && e.message) || e);
+        return null;
+      }
+    });
+  }
+  async function setPaymentDebt(sid, debt) {
+    if (!ready()) return null;
+    return queuePaymentWrite(sid, async function () {
+      const dbId = await ensureDbId(sid);
+      if (dbId == null) return null;
+      try {
+        const next = Math.max(0, Math.round(Number(debt) || 0));
+        const res = await client.from('students').update({ payment_debt: next }).eq('id', dbId);
+        if (res.error) throw res.error;
+        return { debt: next };
+      } catch (e) {
+        console.warn('[cloud] payment debt set:', (e && e.message) || e);
+        return null;
+      }
+    });
+  }
+  async function chargeMonthlyFee(sid, fee, period) {
+    if (!ready()) return null;
+    return queuePaymentWrite(sid, async function () {
+      const dbId = await ensureDbId(sid);
+      if (dbId == null) return null;
+      try {
+        const cur = await readPaymentState(dbId);
+        if (!cur) return null;
+        if (cur.feePeriod === period) return cur;
+        const next = cur.debt + Math.max(0, Number(fee) || 0);
+        const res = await client.from('students')
+          .update({ payment_debt: next, fee_period: period }).eq('id', dbId);
+        if (res.error) throw res.error;
+        return { debt: next, feePeriod: period, lastPayInfo: cur.lastPayInfo, lastPaidMonth: cur.lastPaidMonth };
+      } catch (e) {
+        console.warn('[cloud] monthly fee:', (e && e.message) || e);
+        return null;
+      }
+    });
   }
 
   async function doPushGrade(sid, date) {
@@ -2476,8 +2590,10 @@ const CloudSync = (function () {
       }
       if (res.error) throw res.error;
       if (res.data && res.data[0]) {
-        local.dbId = res.data[0].id;
-        store.set(K.payments, getPayments());
+        const saved = getPayments();
+        const t = saved.filter(function (x) { return x.id === local.id; })[0];
+        if (t) t.dbId = res.data[0].id;
+        store.set(K.payments, saved);
       }
     } catch (e) { console.warn('[cloud] payment:', (e && e.message) || e); }
     return local;
@@ -2795,6 +2911,10 @@ const CloudSync = (function () {
     setSettingChecked: setSettingChecked,
     updateStudentContactChecked: updateStudentContactChecked,
     addPayment: addPayment,
+    recordPayment: recordPayment,
+    addPaymentDebt: addPaymentDebt,
+    setPaymentDebt: setPaymentDebt,
+    chargeMonthlyFee: chargeMonthlyFee,
     pullMonthlyFees: pullMonthlyFees,
     saveMonthlyFee: saveMonthlyFee,
     deleteMonthlyFee: deleteMonthlyFee,
@@ -3823,6 +3943,35 @@ function onCloudNotifChange(table, row, old) {
   }
 
   if (table === 'students') {
+    /* --- Jonli to'lov qarzi (masalan boshqa qurilmada to'lov kiritildi) --- */
+    if (row.payment_debt != null || typeof row.last_payment_info !== 'undefined' ||
+        typeof row.last_paid_month !== 'undefined') {
+      const pl = getStudents();
+      const pt = pl.filter(function (x) { return x.dbId === row.id; })[0];
+      if (pt) {
+        let pChanged = false;
+        if (row.payment_debt != null && Number(pt.paymentDebt) !== Number(row.payment_debt)) {
+          pt.paymentDebt = Math.max(0, Number(row.payment_debt) || 0);
+          pChanged = true;
+        }
+        if (typeof row.last_payment_info !== 'undefined' && (pt.lastPaymentInfo || '') !== (row.last_payment_info || '')) {
+          pt.lastPaymentInfo = row.last_payment_info || '';
+          pChanged = true;
+        }
+        if (typeof row.last_paid_month !== 'undefined' && (pt.lastPaidMonth || '') !== (row.last_paid_month || '')) {
+          pt.lastPaidMonth = row.last_paid_month || '';
+          pChanged = true;
+        }
+        if (typeof row.fee_period !== 'undefined' && (pt.feePeriod || '') !== (row.fee_period || '')) {
+          pt.feePeriod = row.fee_period || '';
+          pChanged = true;
+        }
+        if (pChanged) {
+          store.set(K.students, pl);
+          if (currentUser() && ['home', 'payments', 'debtors', 'students'].indexOf(state.screen) >= 0) render();
+        }
+      }
+    }
     /* --- Jonli speaking qarz badge'i (masalan 2 → 1) — sahifani yangilashsiz --- */
     if (row.speaking_debt != null) {
       const dl = getStudents();
@@ -6518,7 +6667,31 @@ function applyMonthlyFees() {
   });
   if (!changed) return 0;
   store.set(K.students, list);
-  list.forEach(function (s) { if (s.feePeriod === period) CloudSync.pushStudent(s.id); });
+  list.forEach(function (s) {
+    if (s.feePeriod !== period) return;
+    if (!CloudSync.ready()) return;
+    if (s.dbId == null) { CloudSync.pushStudent(s.id); return; }
+    /* Bulutdagi yangi holatga qarab: oy allaqachon qo'shilgan bo'lsa,
+       eski qurilmadagi qarz qayta qo'shilmaydi — faqat mahalliy nusxa tuzatiladi. */
+    const fee = feeForGroup(s.groupId, period);
+    CloudSync.chargeMonthlyFee(s.id, fee, period).then(function (r) {
+      if (!r) return;
+      const cur = getStudents();
+      const t = cur.filter(function (x) { return x.id === s.id; })[0];
+      if (!t) return;
+      const same = Number(t.paymentDebt) === Number(r.debt) &&
+        (t.feePeriod || '') === (r.feePeriod || '') &&
+        (t.lastPaymentInfo || '') === (r.lastPayInfo || '') &&
+        (t.lastPaidMonth || '') === (r.lastPaidMonth || '');
+      if (same) return;
+      t.paymentDebt = Number(r.debt) || 0;
+      t.feePeriod = r.feePeriod || period;
+      t.lastPaymentInfo = r.lastPayInfo || '';
+      t.lastPaidMonth = r.lastPaidMonth || '';
+      store.set(K.students, cur);
+      if (currentUser()) render();
+    });
+  });
   return changed;
 }
 
@@ -7788,7 +7961,18 @@ function saveAddedDebt(sid) {
   const after = before + sum;
   store.set(K.students, getStudents().map(x => String(x.id) === String(sid)
     ? Object.assign({}, x, { paymentDebt: after }) : x));
-  CloudSync.pushStudent(sid);
+  if (st.dbId == null) CloudSync.pushStudent(sid);
+  else if (CloudSync.ready()) {
+    CloudSync.addPaymentDebt(sid, sum).then(function (r) {
+      if (!r) return;
+      const cur = getStudents();
+      const t = cur.filter(function (x) { return String(x.id) === String(sid); })[0];
+      if (!t || Number(t.paymentDebt) === Number(r.debt)) return;
+      t.paymentDebt = Number(r.debt) || 0;
+      store.set(K.students, cur);
+      if (currentUser()) render();
+    });
+  }
   /* ATAYLAB xabar yuborilmaydi — faqat tugma orqali eslatma ketadi */
   closeModal();
   render();
@@ -7899,7 +8083,25 @@ function savePayment(sid) {
   const list = getStudents().map(x => String(x.id) === String(sid)
     ? Object.assign({}, x, { paymentDebt: after, lastPaymentInfo: lastPayInfo, lastPaidMonth: monthName }) : x);
   store.set(K.students, list);
-  CloudSync.pushStudent(sid);
+  /* Qarz va so'nggi to'lov faqat bulutdagi eng yangi qarzdan hisoblanadi */
+  if (st.dbId == null) CloudSync.pushStudent(sid);
+  else if (CloudSync.ready()) {
+    CloudSync.recordPayment(sid, sum, lastPayInfo, monthName).then(function (r) {
+      if (!r) return;
+      const cur = getStudents();
+      const t = cur.filter(function (x) { return String(x.id) === String(sid); })[0];
+      if (!t) return;
+      const same = Number(t.paymentDebt) === Number(r.debt) &&
+        (t.lastPaymentInfo || '') === (r.lastPayInfo || '') &&
+        (t.lastPaidMonth || '') === (r.lastPaidMonth || '');
+      if (same) return;
+      t.paymentDebt = Number(r.debt) || 0;
+      t.lastPaymentInfo = r.lastPayInfo || '';
+      t.lastPaidMonth = r.lastPaidMonth || '';
+      store.set(K.students, cur);
+      if (currentUser()) render();
+    });
+  }
   CloudSync.addPayment(sid, st.dbId, sum, monthName + " uchun to'lov", per);
 
   /* student_payments jadvaliga saqlash */
@@ -8559,7 +8761,12 @@ function saveEditStudent(sid) {
     ? Object.assign({}, x, { fullName: name, schoolClass: cls, groupId: gid || null, paymentDebt: debt })
     : x);
   store.set(K.students, list);
-  CloudSync.pushStudent(sid);
+  if (cur.dbId == null) CloudSync.pushStudent(sid);
+  else {
+    /* Qarz alohida ustun sifatida, qolgan maydonlar pushStudent orqali */
+    CloudSync.setPaymentDebt(sid, debt);
+    CloudSync.pushStudent(sid);
+  }
   closeModal();
   render();
   toast("O'quvchi yangilandi ✓");
