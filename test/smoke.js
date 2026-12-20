@@ -1781,10 +1781,16 @@ check(((q('.mock-passage-title') || {}).textContent || '').includes('Task 1'),
   'mock listening: qism nomi «Task 1» ko‘rinadi');
 check(!!q('.mock-listen-locknote') && text().includes('bir marta'),
   'mock listening: bir martalik ijro ogohlantirishi ko‘rinadi');
+listenAudio.__started = true;
+listenAudio.__mockNext = {};
 clickAct('mock-exit');
+check(listenAudio.__allowPause === true && listenAudio.__mockNext === null,
+  'mock listening: sahifadan chiqilganda audio to‘xtatiladi (qayta ijro yo‘q)');
 click('[data-act="mock-cat-back"]');
 
 /* Yozma javob (so‘z/gap) + cheksiz harf variantlari — avtomatik baholash */
+check(typeof win.__mock.stopAudio === 'function',
+  'mock listening: ovozni to‘xtatish funksiyasi mavjud');
 win.__mock.saveDef({
   id: 'md_listen2', title: 'Listening Written 1', category: 'listening', groupIds: ['g2'],
   tasks: [{ id: 'tk2', title: 'Task 1', questions: [

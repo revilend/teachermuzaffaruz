@@ -3790,10 +3790,11 @@ function studentMockLiveStop() {
 }
 /* Boshqa ilovadan qaytganda ham natijalar darhol yangilanadi. */
 document.addEventListener('visibilitychange', function () {
-  if (document.hidden) return;
+  if (document.hidden) { mockAudioStopAll(); return; }
   mockLiveTick();
   studentMockTick();
 });
+window.addEventListener('pagehide', function () { mockAudioStopAll(); });
 function go(screen) {
   state.screen = screen;
   state.profileSection = '';
@@ -4935,6 +4936,7 @@ Object.assign(I18N_EN, {
   'Audioni ijro etib bo‘lmadi': 'Could not play the audio',
   'Bu qurilmada audio ijro etish qo‘llab-quvvatlanmaydi': 'Audio playback is not supported on this device',
   'Audio ijro etilmoqda...': 'Playing audio...',
+  'Audio to‘xtatildi': 'Audio stopped',
   'Yuklab bo‘lmadi. Qayta urinib ko‘ring.': 'Upload failed. Please try again.',
   'Video saqlandi': 'Video saved',
   'Writing javobi yuborildi': 'Writing answer submitted',
@@ -14319,7 +14321,7 @@ function mockAudioLock(el) {
   el.setAttribute('controlslist', 'nodownload noplaybackrate nofullscreen');
   el.setAttribute('disablepictureinpicture', '');
   el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  el.addEventListener('play', function () { el.__started = true; mockAudioStatus(el, t('Audio ijro etilmoqda...')); });
+  el.addEventListener('play', function () { el.__started = true; el.__allowPause = false; mockAudioStatus(el, t('Audio ijro etilmoqda...')); });
   el.addEventListener('pause', function () {
     if (el.__allowPause || el.__ended) return;
     mockAudioPlay(el);
@@ -14350,6 +14352,21 @@ function mockListenAutoplay() {
   });
   const first = els.filter(function (el) { return !el.__ended && !el.__started; })[0];
   if (first) mockAudioPlay(first);
+}
+/* O'quvchi listening mock sahifasidan chiqsa yoki sahifani tashlab ketsa — ovoz to'xtaydi */
+function mockAudioStopAll() {
+  $$('.mock-audio[id^="mock-audio-"]').forEach(function (el) {
+    el.__mockNext = null;
+    if (el.__ended || !el.__started) return;
+    el.__allowPause = true;
+    try { el.pause(); } catch (e) { /* ijro */ }
+    mockAudioStatus(el, t('Audio to‘xtatildi'));
+    mockAudioNudge(el);
+  });
+}
+function mockListeningActive(scr) {
+  return !!state.mockRun && state.mockRun.cat === 'listening' &&
+    (scr === 'mock' || (scr === 'home' && state.studentView === 'mock'));
 }
 function mockStart(id) {
   const def = mockDefById(id);
@@ -15717,7 +15734,8 @@ window.__mock = {
   results: mockResults,
   pending: mockPendingCount,
   pendingNotify: mockPendingNotifyGroups,
-  timeUp: mockWritingTimeUp
+  timeUp: mockWritingTimeUp,
+  stopAudio: mockAudioStopAll
 };
 
 /* ==================== SUPPORT TEACHERLAR (faqat asosiy o'qituvchi) ==================== */
@@ -16040,6 +16058,7 @@ function render() {
     const oldBar = $('#sub-filters');
     if (oldBar) state.subScroll = oldBar.scrollLeft || 0;
   }
+  if (!mockListeningActive(scr)) mockAudioStopAll();
   $('#screen').innerHTML = (SCREENS[scr] || loginScreen)();
   if (scr === 'submissions') {
     const bar = $('#sub-filters');
