@@ -816,7 +816,13 @@ const CloudSync = (function () {
     /* Parol faqat ma'lum bo'lganda yoziladi: bo'sh satr bazadagi mavjud
        parolni o'chirib yubormasligi kerak (ism/sinf/guruh tahririda). */
     const pw = acc.password || s.password || '';
-    if (pw) out.password = pw;
+    if (pw) {
+      /* password va password_hash bir xil xesh bo'lsin: aks holda eski
+         password_hash login paytida ustunlik qilib, yangi parolni rad etadi. */
+      const hashed = isSha256Hex(pw) ? pw : hashPasswordSync(pw);
+      out.password = hashed;
+      out.password_hash = hashed;
+    }
     return out;
   }
 
@@ -11503,13 +11509,19 @@ async function doLogin() {
       const studentRow = prep && prep.studentRow;
       if (!studentRow) { restoreBtn(); onFail(); return; }
 
-      const storedHash = studentRow.password_hash || studentRow.password || '';
-      if (!passwordMatches(pass, storedHash)) { restoreBtn(); onFail(); return; }
+      const storedHash = studentRow.password_hash || '';
+      const storedPlain = studentRow.password || '';
+      /* Eski qatorlarda password_hash eskirgan bo'lishi mumkin (ustoz parolni
+         yangilaganda faqat password yozilgan). Ikkala qiymatdan biriga mos
+         kelsa ham kiritamiz, keyin ikkalasini bitta xeshga keltiramiz. */
+      if (!passwordMatches(pass, storedHash) && !passwordMatches(pass, storedPlain)) {
+        restoreBtn(); onFail(); return;
+      }
 
-      /* Avtomatik migratsiya: agar parol hali ochiq matn bo'lsa xeshga o'tkazish */
-      if (!isSha256Hex(storedHash) && client) {
-        const hashed = hashPasswordSync(pass);
-        await client.from('students').update({ password_hash: hashed, password: hashed }).eq('id', studentRow.id);
+      /* Avtomatik migratsiya: ikkala ustun ham bitta xesh bo'lsin */
+      const hashedNow = hashPasswordSync(pass);
+      if (client && (storedHash !== hashedNow || storedPlain !== hashedNow)) {
+        await client.from('students').update({ password_hash: hashedNow, password: hashedNow }).eq('id', studentRow.id);
       }
 
       /* O'quvchi ma'lumotlarini yuklash */
@@ -11517,7 +11529,7 @@ async function doLogin() {
       /* Tekshirilgan xesh faqat xotirada saqlanadi (localStorage'ga yozilmaydi):
          parolni o'zgartirishda "joriy parol" shu bilan solishtiriladi. */
       const accKey = String(studentRow.login || login).trim().toLowerCase();
-      if (accounts[accKey]) accounts[accKey].password = storedHash;
+      if (accounts[accKey]) accounts[accKey].password = hashedNow;
       onSuccess({
         login: studentRow.login,
         role: 'student',

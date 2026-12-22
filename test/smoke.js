@@ -1266,6 +1266,18 @@ setVal('#rp-pass', '7777');
 clickAct('save-reset');
 check(q('#modal-overlay').hidden === true, 'reset: parol saqlandi');
 check(q('#toast').textContent.includes('Parol yangilandi'), 'reset: tasdiq toast');
+await new Promise(r => setTimeout(r, 300));
+const nilRowAfterReset = (cloudStub.db.students || []).filter(r => String(r.login).toLowerCase() === 'nilufar')[0] || {};
+check(!!nilRowAfterReset.password && nilRowAfterReset.password === nilRowAfterReset.password_hash,
+  'reset: password va password_hash bir xil xesh bilan yangilanadi');
+/* Eski qator: password_hash eskirgan, password yangi xesh — login yangi parolni qabul qiladi */
+nilRowAfterReset.password_hash = 'a'.repeat(64);
+logout();
+await loginAs('nilufar', '7777');
+check(text().includes('Nilufar Ergasheva'), 'reset: eskirgan password_hash yangi parol bilan kirishni bloklamaydi');
+const nilRowAfterLogin = (cloudStub.db.students || []).filter(r => String(r.login).toLowerCase() === 'nilufar')[0] || {};
+check(nilRowAfterLogin.password === nilRowAfterLogin.password_hash && nilRowAfterLogin.password_hash !== 'a'.repeat(64),
+  'reset: muvaffaqiyatli kirishdan keyin ikkala ustun bitta xeshga tuzatiladi');
 
 /* ================= 10. O'QUVCHI KABINETI (jasur/123) ================= */
 logout();
